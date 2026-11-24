@@ -1,38 +1,38 @@
 # LogicWeaver
 
-A research prototype of a generative interface for legal reasoning. It explores how AI can organize complex case materials into a visual workspace rather than relying solely on a conversational interface.
+面向法律案件推理的生成式界面研究原型，探索如何利用 AI 将复杂案件材料组织为可视化推理工作台，支持用户梳理信息、分析关系与开展推理。
 
-## Features
+## 核心功能
 
-- Case document ingestion and structured information extraction.
-- A canvas for exploring information cards and their relationships.
-- AI-generated reasoning views for conflicts, timelines, and hypotheses.
-- Legal reference retrieval, case question answering, and reasoning support.
+- 案件材料导入与结构化信息提取。
+- 基于自由画布的信息卡片与关系探索。
+- AI 生成冲突对比、时间线及假设推理视图。
+- 法条检索、案件问答与推理支持。
 
-**Tech stack:** React, TypeScript, Vite, Python, FastAPI, Pydantic, and an OpenAI-compatible LLM API.
+**技术栈：** React、TypeScript、Vite、Python、FastAPI、Pydantic、兼容 OpenAI 接口的 LLM API。
 
-## Run locally
+## 本地运行
 
-Requires Node.js and Python 3.10+.
+需要 Node.js 和 Python 3.10+。
 
-Create a `.env` file in the repository root for GitHub Models:
+在仓库根目录创建 `.env` 文件，配置 GitHub Models：
 
 ```env
 GITHUB_TOKEN=your_token
 GITHUB_MODEL_ID=openai/gpt-4.1-mini
 ```
 
-Start the backend:
+启动后端：
 
 ```bash
 cd backend
 python -m venv .venv
-# Activate .venv for your operating system
+# 根据操作系统激活虚拟环境
 pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-Start the frontend in a separate terminal from the repository root:
+另开终端，从仓库根目录启动前端：
 
 ```bash
 cd frontend
@@ -40,8 +40,8 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. API documentation is available at http://localhost:8000/docs.
+访问 http://localhost:5173，接口文档见 http://localhost:8000/docs。
 
-## Status
+## 项目说明
 
-Research and interaction design prototype. AI-generated reasoning requires human verification. Not intended for production use or legal advice.
+人机交互研究与设计原型。AI 生成的推理结果需要人工核验，不用于正式法律咨询或生产环境。
