@@ -4,9 +4,9 @@ import { SummaryMarkdown } from "./SummaryMarkdown";
 
 const statuses = { completed: "本轮调查已结束", evidence_insufficient: "仍有材料待核实", budget_exhausted: "本轮核查暂告一段落", unsupported: "当前不支持此操作" };
 
-export function InvestigationResultPanel({ result, infoUnits, relations, onLocate, onClose }: {
+export function InvestigationResultPanel({ result, infoUnits, relations, onLocate, onClose, docked = false }: {
   result: AgentResult; infoUnits: InfoUnit[]; relations: Relation[];
-  onLocate: (id: string) => void; onClose: () => void;
+  onLocate: (id: string) => void; onClose: () => void; docked?: boolean;
 }) {
   const sources = groupSources(result.evidence);
   const title = (id: string) => infoUnits.find(unit => unit.id === id)?.title ?? "相关信息（已不可定位）";
@@ -31,7 +31,7 @@ export function InvestigationResultPanel({ result, infoUnits, relations, onLocat
     </article>;
   }
   return <section className="agent-proposal investigation-result" aria-label="Agent 调查结果">
-    <header><strong role="status">{result.summary_status === "failed" ? "本轮总结未完成" : statuses[result.completion_status]}</strong><button type="button" onClick={onClose}>关闭结果</button></header>
+    <header><strong role="status">{result.summary_status === "failed" ? "本轮总结未完成" : docked ? "调查结论" : statuses[result.completion_status]}</strong><button type="button" onClick={onClose}>关闭结果</button></header>
     {result.summary_status === "failed" ? <p role="alert">{result.workspace_commit?.status === "applied"
       ? "本轮变更已写入，调查总结仍未完成交付。"
       : "本轮调查未完成，已取得的材料与变更记录仍可查看。本轮未写入推理工作区。"}</p>

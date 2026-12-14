@@ -45,12 +45,12 @@ import { ReasoningSuggestions, reasoningText } from "./components/ReasoningSugge
 import { InvestigationResultPanel } from "./components/InvestigationResultPanel";
 import { CaseMaterialsPage } from "./components/CaseMaterialsPage";
 import { useWorkspaceAgentRuns } from "./useWorkspaceAgentRuns";
-import myAvatar from "./assets/my-avatar.png";
-import folderIcon from "./assets/folder.png";
+import TimelineReasoning from "./components/TimelineReasoning";
+import ConflictCompare from "./components/ConflictCompare";
+import HypothesisBoard from "./components/HypothesisBoard";
+import { ActionButton, Icon, IconButton, InfoNode, HypothesisCard, EvidenceGapCard, InvestigationStatus, RelationFilters, SlidingTabs, designAssets, type RelationVisibility } from "./components/DesignSystem";
+import { canvasVisualLevel, workspaceInfoUnits } from "./components/workspacePresentation";
 import chevronsUpIcon from "./assets/chevrons-up.png";
-import searchIcon from "./assets/search.png";
-import filterIcon from "./assets/filter.png";
-import uploadIcon from "./assets/upload.png";
 import detailsIcon from "./assets/details.png";
 import writeIcon from "./assets/write.png";
 import sendIcon from "./assets/send.png";
@@ -282,11 +282,6 @@ function clampViewportToWrapper(transform: CanvasTransform, wrapper: HTMLDivElem
   return clampViewport(transform, rect.width, rect.height);
 }
 
-function stepDisplayLevel(currentLevel: 1 | 2 | 3, direction: "up" | "down"): 1 | 2 | 3 {
-  if (direction === "up") return currentLevel === 1 ? 2 : currentLevel === 2 ? 3 : 3;
-  return currentLevel === 3 ? 2 : currentLevel === 2 ? 1 : 1;
-}
-
 function inferType(file: File): "document" | "image" | "video" | "audio" {
   if (file.type.startsWith("image/")) return "image";
   if (file.type.startsWith("video/")) return "video";
@@ -307,7 +302,7 @@ function evidenceStatusLabel(status: EvidenceStatus) {
 function parseStatusLabel(status?: string) {
   if (status === "parsed") return "success";
   if (status === "parsing") return "partial";
-  if (status === "failed") return "unsupported";
+  if (status === "failed" || status === "unsupported") return "unsupported";
   return "unknown";
 }
 
@@ -602,6 +597,41 @@ export default function App() {
   const agentResult = agentRun?.result ?? null;
   const agentBusy = agentRun?.status === "running";
   const agentError = agentRun?.error ?? "";
+  const [viewSelection, setViewSelection] = useState({ scope: "", view: "workspace" });
+  const viewScope = `${currentCase?.case_id ?? ""}:${activeIssue}`;
+  const activeView = viewSelection.scope === viewScope ? viewSelection.view : "workspace";
+  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1150);
+  const [materialsSidebarOpen, setMaterialsSidebarOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<"object" | "agent">("agent");
+  const [viewNavOpen, setViewNavOpen] = useState(false);
+  const [relationVisibility, setRelationVisibility] = useState<RelationVisibility>({ support: true, oppose: true, related: false });
+  const [fileFilterOpen, setFileFilterOpen] = useState(false);
+  const [fileFilter, setFileFilter] = useState("all");
+  const [pendingLocate, setPendingLocate] = useState<{ scope: string; id: string } | null>(null);
+  const workspaceUnits = useMemo(() => workspaceInfoUnits(currentCase?.info_units ?? [], activeIssue,
+    issueCanvas?.visible_node_ids ?? [], reasoning), [currentCase, activeIssue, issueCanvas, reasoning]);
+  const filenames = useMemo(() => Object.fromEntries((currentCase?.files ?? []).map(file => [file.file_id, file.filename])), [currentCase]);
+  const panelStatus = agentBusy ? "running" : agentError || agentRun?.status === "failed" || agentResult?.summary_status === "failed" ? "failed"
+    : agentRun?.status === "cancelled" ? "cancelled" : agentResult ? agentRun?.status === "incomplete" || agentResult.completion_status !== "completed" ? "incomplete" : "completed" : "idle";
+
+  function showObject(unit: InfoUnit) {
+    setSelectedNodeIds([unit.id]); setFocusedNodeId(unit.id);
+    scheduleSelectionSync([unit.id], unit.id); setPanelOpen(true); setPanelTab("object");
+  }
+
+  function edgeMeaning(edge: CanvasEdge): keyof RelationVisibility {
+    if (edge.reasoningMeaning === "support" || edge.businessRelationType === "support") return "support";
+    if (edge.reasoningMeaning === "oppose" || edge.businessRelationType === "contradict") return "oppose";
+    return "related";
+  }
+
+  useEffect(() => {
+    if (!pendingLocate) return;
+    if (pendingLocate.scope !== viewScope) { setPendingLocate(null); return; }
+    if (activeView !== "workspace") return;
+    setPendingLocate(null);
+    locateAgentNode(pendingLocate.id);
+  }, [activeView, pendingLocate, viewScope]);
   function setAgentError(error: string) {
     updateAgentRun(currentCase?.case_id ?? "", activeIssue, { error });
   }
@@ -743,7 +773,7 @@ export default function App() {
     let cancelled = false;
     void getLatestAgentResult(caseId, activeIssue).then(result => {
       if (!cancelled && result && restoreAgentRun(caseId, activeIssue, result))
-        setIsland(current => ({ ...current, visible: true, text: result.goal }));
+        setIsland(current => ({ ...current, visible: false, text: result.goal }));
     }).catch(err => {
       if (!cancelled && !getAgentRun(caseId, activeIssue)) {
         updateAgentRun(caseId, activeIssue, { error: `历史调查结果加载失败：${err instanceof Error ? err.message : "未知错误"}` });
@@ -803,10 +833,12 @@ export default function App() {
     return pickSelectedNodeIds(nextCase)[0] ?? null;
   }
 
-  function getNodeVisualLevel(node: CanvasNode): 1 | 2 | 3 {
-    if (node.source === "evidence") return 1;
-    if (node.source === "placeholder") return 2;
-    return node.level;
+  const [nodeVisualLevels, setNodeVisualLevels] = useState<Record<string, 0 | 1 | 2 | 3>>({});
+  useEffect(() => { setNodeVisualLevels({}); }, [viewScope]);
+
+  function getNodeVisualLevel(node: CanvasNode): 0 | 1 | 2 | 3 {
+    if (nodeVisualLevels[node.id] !== undefined) return nodeVisualLevels[node.id];
+    return canvasVisualLevel(transform.zoom, node.level, node.id === focusedNodeId);
   }
 
   function getNodeHeaderKind(node: CanvasNode): string {
@@ -2223,6 +2255,11 @@ export default function App() {
   }
 
   function locateAgentNode(id: string) {
+    if (activeView !== "workspace") {
+      setViewSelection({ scope: viewScope, view: "workspace" });
+      setPendingLocate({ scope: viewScope, id });
+      return;
+    }
     const node = allCanvasData.nodes.find((item) => item.id === id);
     if (!node) { setAgentError("该节点已不在当前案件中，请重新调查。"); return; }
     addVisibleNodes([id]);
@@ -2343,6 +2380,15 @@ export default function App() {
     applyCanvasTransform({ x, y, zoom });
   }
 
+  function zoomFromToolbar(direction: number) {
+    const rect = wrapperRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const current = transformRef.current;
+    const zoom = clampZoom(current.zoom * (direction > 0 ? 1.2 : 1 / 1.2));
+    applyCanvasTransform({ x: rect.width / 2 - (rect.width / 2 - current.x) * zoom / current.zoom,
+      y: rect.height / 2 - (rect.height / 2 - current.y) * zoom / current.zoom, zoom });
+  }
+
   function onCanvasWheel(event: WheelEvent) {
     if ((event.target as Element).closest(".dynamic-island, .canvas-context-menu, .issue-tabs-bar, .canvas-agent-shortcut, .workspace-node-picker")) return;
     setContextMenu(null);
@@ -2366,18 +2412,15 @@ export default function App() {
       return;
     }
 
-    if (!currentCase || !focusedNodeId) return;
-
-    const currentNode = canvasData.nodes.find((node) => node.id === focusedNodeId);
+    if (!currentCase || !event.deltaY) return;
+    const targetId = (event.target as Element).closest<HTMLElement>("[data-node-id]")?.dataset.nodeId ?? focusedNodeId;
+    const currentNode = canvasData.nodes.find((node) => node.id === targetId);
     if (!currentNode) return;
-    if (currentNode.source === "evidence" || currentNode.source === "placeholder" || currentNode.source === "law") return;
-
-    const currentLevel = pendingDisplayLevelsRef.current[focusedNodeId] ?? currentNode.level;
-    const direction = event.deltaY < 0 ? "up" : "down";
-    const nextLevel = stepDisplayLevel(currentLevel, direction);
+    const currentLevel = getNodeVisualLevel(currentNode);
+    const nextLevel = Math.max(0, Math.min(3, currentLevel + (event.deltaY < 0 ? 1 : -1))) as 0 | 1 | 2 | 3;
     if (nextLevel === currentLevel) return;
-
-    updateCardDisplayLevelLocally(focusedNodeId, nextLevel);
+    setNodeVisualLevels(levels => ({ ...levels, [currentNode.id]: nextLevel }));
+    if (nextLevel > 0) updateCardDisplayLevelLocally(currentNode.id, nextLevel as 1 | 2 | 3);
   }
 
   canvasWheelHandlerRef.current = onCanvasWheel;
@@ -2628,6 +2671,8 @@ export default function App() {
     isInference: boolean,
     isLaw: boolean,
   ) {
+    const unit = currentCase?.info_units.find(item => item.id === node.id);
+    if (unit) return <InfoNode unit={unit} level={visualLevel} selected={selectedNodeIds.includes(node.id)} filenames={filenames} />;
     if (node.semanticRole === "conflict") {
       return renderConflictContent(node, visualLevel);
     }
@@ -2904,16 +2949,40 @@ export default function App() {
   }
 
   return (
-    <main className="page">
-      <div className="studio-layout">
+<main className="page">
+      <header className="lw-global-header"><div className="lw-brand"><img src={designAssets.brand} alt="" /><strong>LogicWeaver</strong></div>
+            <div className="issue-tabs-bar" onMouseDown={event => event.stopPropagation()}
+              onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
+              <div className="issue-tabs" role="tablist" aria-label="Issue 工作区">
+                {issues.length ? issues.map(issue => <button type="button" role="tab" key={issue}
+                  title={issue} aria-label={issue} aria-selected={activeIssue === issue} disabled={!issueData}
+                  className={`issue-tab${activeIssue === issue ? " active" : ""}`} onClick={() => switchIssue(issue)}
+                  onKeyDown={event => {
+                    const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                    if (!direction) return;
+                    event.preventDefault();
+                    const tabs = [...event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+                    const next = tabs[(issues.indexOf(issue) + direction + issues.length) % issues.length];
+                    next?.click(); next?.focus(); next?.scrollIntoView({ block: "nearest", inline: "nearest" });
+                  }}>
+                  {issue === currentCase?.core_issue ? <span className="issue-core-marker">核心</span> : null}
+                  <span className="issue-tab-title">{issue}</span>
+                </button>) : <span className="issue-tabs-empty">暂无 Issue · 提取材料后开始调查</span>}
+              </div>
+              {activeIssue && issueData ? <select aria-label="当前 Issue 状态" className="issue-status"
+                value={issueData.workspaces[activeIssue].status} onChange={event => changeIssueStatus(event.target.value as IssueStatus)}>
+                <option value="pending">待调查</option><option value="investigating">调查中</option><option value="closed">已结束</option>
+              </select> : null}
+              <span className="workspace-save-state" role="status">{workspaceError || (workspaceSaving ? "保存中…" : "")}
+                {workspaceError ? issueData?.active_issue && currentCase
+                  ? <button type="button" onClick={() => queueIssueSave(currentCase.case_id, { issue: activeIssue })}>重试保存</button>
+                  : <button type="button" onClick={() => window.location.reload()}>重新加载工作区</button> : null}</span>
+            </div>
+      </header>
+      <div className={`studio-layout${panelOpen ? " has-inspector" : ""}${materialsSidebarOpen ? " show-materials" : ""}`}>
         <aside className="studio-sidebar figma-sidebar">
-          <div className="sidebar-glow" />
 
           <div className="profile-row">
-            <div className="user-avatar">
-              <img src={myAvatar} alt="Sherlock Holmes" />
-            </div>
-            <div className="user-name">Sherlock Holmes</div>
             <div className="case-selector" ref={caseSelectorRef}>
               {caseNameEditing ? (
                 <div className="case-selector-trigger editing">
@@ -3021,29 +3090,25 @@ export default function App() {
 
           <button type="button" className="case-materials-entry" disabled={!currentCase || workspaceSaving > 0}
             onClick={() => currentCase && setMaterialsCaseId(currentCase.case_id)}>
-            案件材料 <span>全部争议问题 ↗</span>
+            <Icon name="file" size={22} />案件材料 <span>查看全部 ↗</span>
           </button>
 
           <div className="search-row">
             <div className="search-box">
-              <input value={searchKeyword} onChange={(event) => setSearchKeyword(event.target.value)} placeholder="Search..." />
-              <img src={searchIcon} alt="search" className="search-icon" />
+              <Icon name="search" size={18} /><input aria-label="搜索案件材料" value={searchKeyword} onChange={(event) => setSearchKeyword(event.target.value)} placeholder="搜索案件材料…" />
             </div>
-            <button className="filter-btn" type="button" aria-label="filter">
-              <img src={filterIcon} alt="filter" />
-            </button>
+            <IconButton icon="filter" label="筛选材料" aria-expanded={fileFilterOpen} onClick={() => setFileFilterOpen(value => !value)} />
           </div>
+          {fileFilterOpen ? <label className="lw-file-filter">文件状态<select aria-label="文件状态" value={fileFilter} onChange={event => setFileFilter(event.target.value)}><option value="all">全部</option><option value="success">已解析</option><option value="unsupported">解析失败或不支持</option><option value="unknown">待处理</option></select></label> : null}
 
           <section className="folders-block">
             <div className="folder-header expanded">
-              <img src={folderIcon} alt="folder" className="folder-icon" />
-              <span>All Files</span>
-              <img src={chevronsUpIcon} alt="expanded" className="chevron-icon" />
+              <span>全部文件</span><span className="lw-file-count">{allFiles.length}</span>
             </div>
 
             <div className="file-card-list">
-              {allFiles.length === 0 ? <p className="tree-empty">No files</p> : null}
-              {allFiles.map((item) => (
+              {allFiles.length === 0 ? <p className="tree-empty">暂无案件材料</p> : null}
+              {allFiles.filter(item => fileFilter === "all" || item.status === fileFilter).map((item) => (
                 <article className={`figma-file-card ${selectedFileId === item.id ? "is-selected" : ""}`} key={item.id} onClick={() => setSelectedFileId(item.id)}>
                   <div className="card-file-icon">
                     <img src={pickFileIcon(item.type, item.name)} alt={item.type} />
@@ -3056,9 +3121,7 @@ export default function App() {
                   </div>
                   <div className="card-actions">
                     <span className={`status-badge status-${item.status === "submitted" ? "partial" : item.status}`}>{item.status}</span>
-                    <button className="icon-btn" type="button" aria-label="details">
-                      <img src={detailsIcon} alt="details" />
-                    </button>
+                    <IconButton icon="more" label={`查看材料 ${item.name}`} disabled={item.source !== "parsed"} title={item.source === "parsed" ? `查看案件材料：${item.name}` : "文件上传后可查看材料"} onClick={event => { event.stopPropagation(); setSelectedFileId(item.id); if (currentCase) setMaterialsCaseId(currentCase.case_id); }} />
                     {item.source === "queued" ? (
                       <button className="danger tiny-btn" type="button" onClick={() => removeEvidence(item.id)}>
                         x
@@ -3114,11 +3177,11 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <img src={uploadIcon} alt="upload" className="upload-icon" />
+                  <Icon name="upload" size={28} />
                   <p>
-                    Drag your file(s) or <span>browse</span>
+                    拖拽文件至此，或<span>点击上传</span>
                   </p>
-                  <p className="drop-hint">Max 500 MB files are allowed</p>
+                  <p className="drop-hint">上传原始案件材料</p>
                 </>
               )}
             </div>
@@ -3139,37 +3202,27 @@ export default function App() {
           </form>
         </aside>
 
-        <section className="panel studio-view">
-            <div className="issue-tabs-bar" onMouseDown={event => event.stopPropagation()}
-              onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
-              <div className="issue-tabs" role="tablist" aria-label="Issue 工作区">
-                {issues.length ? issues.map(issue => <button type="button" role="tab" key={issue}
-                  title={issue} aria-label={issue} aria-selected={activeIssue === issue} disabled={!issueData}
-                  className={`issue-tab${activeIssue === issue ? " active" : ""}`} onClick={() => switchIssue(issue)}
-                  onKeyDown={event => {
-                    const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-                    if (!direction) return;
-                    event.preventDefault();
-                    const tabs = [...event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>("[role=tab]")];
-                    const next = tabs[(issues.indexOf(issue) + direction + issues.length) % issues.length];
-                    next?.click(); next?.focus(); next?.scrollIntoView({ block: "nearest", inline: "nearest" });
-                  }}>
-                  {issue === currentCase?.core_issue ? <span className="issue-core-marker">核心</span> : null}
-                  <span className="issue-tab-title">{issue}</span>
-                </button>) : <span className="issue-tabs-empty">暂无 Issue · 提取材料后开始调查</span>}
-              </div>
-              {activeIssue && issueData ? <select aria-label="当前 Issue 状态" className="issue-status"
-                value={issueData.workspaces[activeIssue].status} onChange={event => changeIssueStatus(event.target.value as IssueStatus)}>
-                <option value="pending">待调查</option><option value="investigating">调查中</option><option value="closed">已结束</option>
-              </select> : null}
-              <span className="workspace-save-state" role="status">{workspaceError || (workspaceSaving ? "保存中…" : "")}
-                {workspaceError ? issueData?.active_issue && currentCase
-                  ? <button type="button" onClick={() => queueIssueSave(currentCase.case_id, { issue: activeIssue })}>重试保存</button>
-                  : <button type="button" onClick={() => window.location.reload()}>重新加载工作区</button> : null}</span>
-            </div>
+        <section className={`panel studio-view${activeView === "workspace" ? " is-canvas-view" : ""}`}>
+          <div className={`lw-view-nav-region${viewNavOpen ? " is-open" : ""}`} onMouseEnter={() => setViewNavOpen(true)} onMouseLeave={() => setViewNavOpen(false)}
+            onPointerDown={event => { if (event.pointerType === "touch") setViewNavOpen(true); }}
+            onFocus={() => setViewNavOpen(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setViewNavOpen(false); }}>
+          <nav className="lw-view-controls" aria-label="推理视图" onKeyDown={event => { if (event.key === "Escape") { setViewNavOpen(false); wrapperRef.current?.focus(); } }}>
+            <IconButton className="lw-mobile-materials" icon="file" label="案件材料侧栏" aria-expanded={materialsSidebarOpen} onClick={() => { setMaterialsSidebarOpen(value => !value); setPanelOpen(false); }} />
+            <SlidingTabs className="lw-view-switcher" label="推理视图切换" items={[["workspace", "实体-关系图"], ["timeline", "时间—事件"], ["conflict", "冲突对比"], ["hypothesis", "假设—证据"]].map(([value, label]) => ({ value, label }))} value={activeView} onChange={view => { setContextMenu(null); setViewSelection({ scope: viewScope, view }); }} />
+            <IconButton icon="panel" label={panelOpen ? "收起右侧面板" : "展开右侧面板"} aria-expanded={panelOpen} onClick={() => setPanelOpen(value => !value)} />
+          </nav>
+          </div>
+          {activeView !== "workspace" ? <div className="lw-topic-view">
+            {activeView === "timeline" ? <TimelineReasoning key={viewScope} units={workspaceUnits} filenames={filenames} onOpen={showObject} /> : null}
+            {activeView === "conflict" ? <ConflictCompare units={workspaceUnits} relations={currentCase?.relations ?? []} issue={activeIssue} onOpen={showObject} onEditRelation={openRelationEditor} /> : null}
+            {activeView === "hypothesis" && currentCase ? <><RelationFilters value={relationVisibility} onChange={setRelationVisibility} /><HypothesisBoard units={workspaceUnits} state={reasoning} caseData={currentCase} visibility={relationVisibility} onOpen={showObject} onEdit={openReasoningEditor} />
+              <div className="lw-topic-actions"><ActionButton disabled={!issueCanvas || reasoningBusy} onClick={() => openReasoningEditor({ kind: "hypothesis" })}>新建假设</ActionButton><ActionButton disabled={!issueCanvas || !reasoning.hypotheses.length || reasoningBusy} onClick={() => openReasoningEditor({ kind: "gap" })}>新建证据缺口</ActionButton></div></> : null}
+            {activeView === "hypothesis" && !currentCase ? <p className="lw-empty">请先创建案件或上传材料。</p> : null}
+          </div> : null}
           <div
             ref={wrapperRef}
             className="canvas-wrapper"
+            hidden={activeView !== "workspace"}
             onMouseDown={onCanvasMouseDown}
             onContextMenu={onCanvasContextMenu}
             tabIndex={-1}
@@ -3180,9 +3233,10 @@ export default function App() {
               backgroundSize: `${42 * transform.zoom}px ${42 * transform.zoom}px`,
             }}
           >
+            <div className="lw-canvas-filters" onMouseDown={event => event.stopPropagation()}><RelationFilters value={relationVisibility} onChange={setRelationVisibility} /></div>
             <button type="button" className="canvas-agent-shortcut" disabled={!currentCase}
-              onMouseDown={(event) => event.stopPropagation()} onClick={() => openAgentAt(20, 70)}>
-              <img src={writeIcon} alt="" />Agent 调查
+              onMouseDown={(event) => event.stopPropagation()} onClick={() => { if (agentResult) { setPanelOpen(true); setPanelTab("agent"); } else openAgentAt(20, 70); }}>
+              <img className="lw-mascot" src={designAssets.mascot} alt="" /><Icon name="sparkle" />{agentBusy ? "调查中…" : agentResult ? "查看调查结果" : "Agent 调查"}
             </button>
             {contextMenu ? <div ref={contextMenuRef} className="canvas-context-menu" role="menu" tabIndex={-1} aria-label="画布操作"
               style={{ left: contextMenu.x, top: contextMenu.y }} onMouseDown={(event) => event.stopPropagation()}
@@ -3216,13 +3270,13 @@ export default function App() {
                 if (relation) openRelationEditor(relation);
               }}>编辑关系</button> : null}
             </div> : null}
-            <div className="canvas-zoom-badge" aria-live="polite">{Math.round(transform.zoom * 100)}%</div>
+            <div className="lw-zoom-toolbar" onMouseDown={event => event.stopPropagation()}><IconButton icon="minus" label="缩小画布" disabled={transform.zoom <= MIN_CANVAS_ZOOM} onClick={() => zoomFromToolbar(-1)} /><span aria-live="polite">{Math.round(transform.zoom * 100)}%</span><IconButton icon="plus" label="放大画布" disabled={transform.zoom >= MAX_CANVAS_ZOOM} onClick={() => zoomFromToolbar(1)} /><IconButton icon="fit" label="适应全部节点" disabled={!canvasData.nodes.length} onClick={fitAllNodes} /></div>
             <div
               className="canvas-content"
               style={canvasContentStyle}
             >
               <svg className="canvas-links" width={CANVAS_WIDTH} height={CANVAS_HEIGHT}>
-                {canvasData.edges.map((edge) => {
+                {canvasData.edges.filter(edge => relationVisibility[edgeMeaning(edge)] || edge.reasoningMeaning === "gap").map((edge) => {
                   const source = nodePositions[edge.sourceId];
                   const target = nodePositions[edge.targetId];
                   if (!source || !target) return null;
@@ -3254,7 +3308,7 @@ export default function App() {
                           className="relation-edge-hit"
                           strokeWidth={14}
                           onMouseDown={(event) => event.stopPropagation()}
-                          onClick={(event) => {
+                          onDoubleClick={(event) => {
                             event.stopPropagation();
                             if (edge.reasoningLinkId) { openReasoningEditor({ kind: "link", id: edge.reasoningLinkId }); return; }
                             const relation = currentCase?.relations.find((item) => item.id === edge.id);
@@ -3262,7 +3316,7 @@ export default function App() {
                           }}
                         />
                       ) : null}
-                      <rect
+                      {edgeMeaning(edge) === "related" ? <><rect
                         x={mx - labelWidth / 2}
                         y={labelY - labelHeight / 2}
                         width={labelWidth}
@@ -3273,7 +3327,10 @@ export default function App() {
                       />
                       <text x={mx} y={labelY} textAnchor="middle" dominantBaseline="central" className="edge-label-text">
                         {relationType}
-                      </text>
+                      </text></> : <image href={edgeMeaning(edge) === "support" ? designAssets.supportTag : designAssets.opposeTag} x={mx - 38} y={labelY - 15} width={76} height={30}
+                        role={edge.businessRelationType || edge.reasoningLinkId ? "button" : undefined} tabIndex={edge.businessRelationType || edge.reasoningLinkId ? 0 : undefined} aria-label={`编辑${relationType}关联`}
+                        onMouseDown={event => event.stopPropagation()} onDoubleClick={event => { event.stopPropagation(); if (edge.reasoningLinkId) openReasoningEditor({ kind: "link", id: edge.reasoningLinkId }); else { const relation = currentCase?.relations.find(item => item.id === edge.id); if (relation) openRelationEditor(relation); } }}
+                        onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (edge.reasoningLinkId) openReasoningEditor({ kind: "link", id: edge.reasoningLinkId }); else { const relation = currentCase?.relations.find(item => item.id === edge.id); if (relation) openRelationEditor(relation); } } }} />}
                       <title>{relationType}</title>
                     </g>
                   );
@@ -3286,7 +3343,10 @@ export default function App() {
                 const isInference = node.source === "inference";
                 const isLaw = node.source === "law";
                 const isPlaceholder = node.source === "placeholder";
-                const visualLevel = getNodeVisualLevel(node);
+                const displayLevel = getNodeVisualLevel(node);
+                const visualLevel = Math.max(1, displayLevel) as 1 | 2 | 3;
+                const nodeTitle = (node.source === "hypothesis" || node.source === "gap") && currentCase
+                  ? reasoningText(node.meta, currentCase, reasoning).split(/[。\n]/)[0] : node.label;
                 const levelClass = isMeta || isPlaceholder
                   ? `meta-level-${visualLevel}`
                   : isInference
@@ -3296,6 +3356,7 @@ export default function App() {
                       : "";
                 const nodeClass = [
                   "canvas-node",
+                  displayLevel === 0 ? "node-overview" : "",
                   node.source === "hypothesis" || node.source === "gap" ? "node-reasoning" : "",
                   reasoning.hypotheses.some(h => h.id === node.id && h.work_status === "deprecated") ? "reasoning-deprecated" : "",
                   `node-${node.kind}`,
@@ -3313,10 +3374,18 @@ export default function App() {
                     key={node.id}
                     className={nodeClass}
                     data-node-id={node.id}
+                    data-visual-level={displayLevel}
+                    tabIndex={0}
+                    aria-label={nodeTitle}
                     ref={(element) => {
                       nodeElementRefs.current[node.id] = element;
                     }}
                     style={{ left: point.x, top: point.y }}
+                    onDoubleClick={() => {
+                      const unit = currentCase?.info_units.find(item => item.id === node.id);
+                      if (unit) void openInfoUnitEditor(unit);
+                      else if (node.source === "hypothesis" || node.source === "gap") openReasoningEditor({ kind: node.source, id: node.id });
+                    }}
                     onMouseDown={(event) => {
                       if (event.button === 2) {
                         event.stopPropagation();
@@ -3338,11 +3407,10 @@ export default function App() {
                       onNodeMouseDown(event, node.id);
                     }}
                   >
-                    {node.source === "hypothesis" || node.source === "gap" ? <>
-                      <header><strong>{node.label}</strong><span>{node.actionLabel}</span></header><p>{currentCase ? reasoningText(node.meta, currentCase, reasoning) : node.meta}</p>
-                      {reasoning.hypotheses.some(h => h.id === node.id && h.work_status === "deprecated") ? <span>已弃用 · 可恢复</span> : null}
-                      <button type="button" onMouseDown={event => event.stopPropagation()} onClick={() => openReasoningEditor({ kind: node.source === "hypothesis" ? "hypothesis" : "gap", id: node.id })}>查看与编辑</button>
-                    </> : renderNodeContent(node, visualLevel, headerKind, isMeta, isPlaceholder, isInference, isLaw)}
+                    {displayLevel === 0 ? <span className="lw-node-tooltip" role="tooltip" style={{ transform: `translateX(-50%) scale(${1 / transform.zoom})`, transformOrigin: "bottom center" }}>{nodeTitle}</span> : null}
+                    {node.source === "hypothesis" ? <HypothesisCard level={visualLevel} hypothesis={reasoning.hypotheses.find(item => item.id === node.id)!} selected={selectedNodeIds.includes(node.id)} text={currentCase ? reasoningText(node.meta, currentCase, reasoning) : node.meta} onOpen={() => openReasoningEditor({ kind: "hypothesis", id: node.id })} />
+                      : node.source === "gap" ? <EvidenceGapCard level={visualLevel} gap={reasoning.gaps.find(item => item.id === node.id)!} text={currentCase ? reasoningText(node.meta, currentCase, reasoning) : node.meta} onOpen={() => openReasoningEditor({ kind: "gap", id: node.id })} />
+                      : renderNodeContent(node, visualLevel, headerKind, isMeta, isPlaceholder, isInference, isLaw)}
                   </div>
                 );
               })}
@@ -3398,13 +3466,7 @@ export default function App() {
                 {relationStatus ? <p className="relation-run-status" role="status">{relationStatus}</p> : null}
                 {agentError ? <p className="agent-proposal-error" role="alert">{agentError}</p> : null}
                 {agentBusy ? <p role="status">调查中…正在按需检索和核对依据。</p> : null}
-                {agentResult ? <InvestigationResultPanel key={`result-${agentResult.run_id}`} result={agentResult} infoUnits={currentCase?.info_units ?? []}
-                  relations={currentCase?.relations ?? []} onLocate={locateAgentNode}
-                  onClose={() => updateAgentRun(currentCase?.case_id ?? "", activeIssue, { result: null })} /> : null}
-                {currentCase ? <ReasoningSuggestions result={agentResult} state={reasoning} caseData={currentCase}
-                  busy={reasoningBusy} error={reasoningError} onReverse={(runId, restore) => void reverseAgentRun(runId, restore)} onRetry={runId => void retryAgentRun(runId)}
-                  onEdit={change => openReasoningEditor({ kind: change.collection === "hypotheses" ? "hypothesis" : change.collection === "gaps" ? "gap" : "link", id: change.object_id })}
-                  onLocate={locateAgentNode} /> : null}
+                {agentResult ? <ActionButton onClick={() => { setPanelOpen(true); setPanelTab("agent"); }}>查看调查结果</ActionButton> : null}
               </div>
             ) : null}
 
@@ -3436,6 +3498,20 @@ export default function App() {
             onSave={edit => void mutateReasoning(edit)} onClose={() => setReasoningEditor(null)} onEdit={openReasoningEditor}
             onLocate={id => { setReasoningEditor(null); locateAgentNode(id); }} onInvestigate={investigateReasoning} /> : null}
         </section>
+        {panelOpen ? <aside className="lw-inspector" aria-label="对象详情与 Agent 调查">
+          <header className="lw-panel-tabs"><SlidingTabs label="右侧面板" items={[{ value: "object", label: "对象详情" }, { value: "agent", label: "Agent 调查" }]} value={panelTab} onChange={tab => setPanelTab(tab as "object" | "agent")} /><IconButton icon="close" label="关闭右侧面板" onClick={() => setPanelOpen(false)} /></header>
+          <div className="lw-inspector-scroll" role="tabpanel" aria-label={panelTab === "agent" ? "Agent 调查" : "对象详情"}>
+            {panelTab === "object" ? selectedInfoUnit ? <><InfoNode unit={selectedInfoUnit} level={3} filenames={filenames} /><ActionButton onClick={() => void openInfoUnitEditor(selectedInfoUnit)}>编辑信息节点</ActionButton><p className="lw-muted">来源可定位不等于陈述已经核实。</p></>
+              : <p className="lw-empty">选择信息节点查看详情，或点击假设与缺口打开编辑器。</p>
+              : <><InvestigationStatus status={panelStatus} detail={agentBusy ? "正在按需检索案件信息并核对来源依据。" : agentError || (agentResult ? "本轮分析已结束，可在下方查看结果与变更记录。" : "围绕当前争点提出问题，调查结果将在此显示。")} />
+                {agentResult ? <InvestigationResultPanel docked key={agentResult.run_id} result={agentResult} infoUnits={currentCase?.info_units ?? []} relations={currentCase?.relations ?? []} onLocate={id => { setViewSelection({ scope: viewScope, view: "workspace" }); locateAgentNode(id); }} onClose={() => updateAgentRun(currentCase?.case_id ?? "", activeIssue, { result: null })} /> : null}
+                {currentCase ? <ReasoningSuggestions result={agentResult} state={reasoning} caseData={currentCase} busy={reasoningBusy} error={reasoningError} onReverse={(runId, restore) => void reverseAgentRun(runId, restore)} onRetry={runId => void retryAgentRun(runId)}
+                  onEdit={change => openReasoningEditor({ kind: change.collection === "hypotheses" ? "hypothesis" : change.collection === "gaps" ? "gap" : "link", id: change.object_id })} onLocate={id => { setViewSelection({ scope: viewScope, view: "workspace" }); locateAgentNode(id); }} /> : null}
+                <details className="lw-tool-history"><summary><Icon name="wrench" size={18} />调查过程与工具调用</summary><p className="lw-muted">当前接口未提供逐次工具调用日志；可在调查依据与变更记录中查看已返回的数据。</p></details>
+              </>}
+          </div>
+          {panelTab === "agent" ? <form className="lw-agent-compose" onSubmit={event => { event.preventDefault(); void onRunAgent(); }}><label htmlFor="agent-panel-question">{activeIssue || "当前案件"}</label><textarea id="agent-panel-question" value={island.text} onChange={event => setIsland(current => ({ ...current, text: event.target.value }))} placeholder="提出调查问题，核对假设与证据…" maxLength={2000} rows={3} disabled={!currentCase || agentBusy} /><div><span>{selectedInfoUnitIds.length + selectedReasoningIds.length ? `已选 ${selectedInfoUnitIds.length + selectedReasoningIds.length} 个对象` : "使用当前争点上下文"}</span><ActionButton type="submit" disabled={!currentCase || !island.text.trim() || agentBusy}><Icon name="sparkle" size={16} />{agentBusy ? "调查中…" : "开始调查"}</ActionButton></div></form> : null}
+        </aside> : null}
       </div>
       {materialsCaseId && currentCase?.case_id === materialsCaseId ? <CaseMaterialsPage
         key={materialsCaseId} caseId={materialsCaseId} caseTitle={currentCase.case_title}
