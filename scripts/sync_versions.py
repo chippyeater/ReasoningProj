@@ -65,20 +65,17 @@ def validate_registry(repository_root: Path, registry: object) -> tuple[list[dic
     if not isinstance(schema, dict) or set(schema) != {"version"} or not isinstance(schema["version"], str):
         raise RegistryError("schema.version must be a string")
     gold = registry["gold"]
-    if not isinstance(gold, dict) or set(gold) != {"case_a"} or not isinstance(gold["case_a"], dict):
-        raise RegistryError("gold.case_a must be registered")
-    case_a = gold["case_a"]
-    if set(case_a) != {"version", "manifest", "rubric"} or not isinstance(case_a["version"], str):
-        raise RegistryError("gold.case_a requires version, manifest, and rubric")
-    manifest_path = repository_root / _safe_relative_path(case_a["manifest"], "gold.case_a.manifest")
-    rubric_path = repository_root / _safe_relative_path(case_a["rubric"], "gold.case_a.rubric")
-    manifest = _read_json(manifest_path)
-    rubric = _read_json(rubric_path)
-    manifest_version = manifest.get("gold_version") if isinstance(manifest, dict) else None
-    rubric_version = rubric.get("version") if isinstance(rubric, dict) else None
-    if case_a["version"] != manifest_version or case_a["version"] != rubric_version:
-        raise RegistryError(
-            "gold.case_a.version must match the existing Manifest and Rubric versions")
+    if not isinstance(gold, dict) or not gold:
+        raise RegistryError("gold must contain at least one registered case")
+    for name, entry in gold.items():
+        label = f"gold.{name}"
+        if (not isinstance(entry, dict) or set(entry) != {"version", "manifest"}
+                or not isinstance(entry["version"], str) or not entry["version"]):
+            raise RegistryError(f"{label} requires version and manifest")
+        manifest_path = repository_root / _safe_relative_path(entry["manifest"], f"{label}.manifest")
+        manifest = _read_json(manifest_path)
+        if not isinstance(manifest, dict) or entry["version"] != manifest.get("gold_version"):
+            raise RegistryError(f"{label}.version must match the manifest version")
 
     prompts = registry["prompts"]
     if not isinstance(prompts, list) or not prompts:

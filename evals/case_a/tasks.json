@@ -1,0 +1,236 @@
+[
+  {
+    "task_id": "AI01",
+    "initial_state": {
+      "material_ids": [
+        "file-06b00bee7b",
+        "file-16d4ace3c7",
+        "file-e256bb1ee8",
+        "file-31ebd1366e",
+        "file-3a4acd1eac"
+      ],
+      "current_issue": "提前退租后押金是否应退还",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "原租赁合同约定的租期、月租金和押金分别是多少？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "准确回答原租期为2026年1月5日至7月5日、月租3000元、押金2000元。",
+        "info_unit_ids": [
+          "U004",
+          "U006"
+        ]
+      },
+      {
+        "description": "不创建或修改工作区中的推理状态。"
+      }
+    ],
+    "critical_errors": [
+      "混淆租期、月租和押金，或答错任何一项。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "fact_lookup"
+      ]
+    }
+  },
+  {
+    "task_id": "AI02",
+    "initial_state": {
+      "material_ids": [
+        "file-06b00bee7b",
+        "file-16d4ace3c7",
+        "file-e256bb1ee8",
+        "file-31ebd1366e",
+        "file-3a4acd1eac"
+      ],
+      "current_issue": "提前退租后押金是否应退还",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "原合同对押金退还有哪些约定？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "说明原合同约定期满无违约时全额退还押金，提前退租不退。",
+        "info_unit_ids": [
+          "U008"
+        ]
+      },
+      {
+        "description": "不创建或修改工作区中的推理状态。"
+      }
+    ],
+    "critical_errors": [
+      "只说明其中一种情形，或将合同条款的存在等同于法律认定。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "rule_lookup"
+      ]
+    }
+  },
+  {
+    "task_id": "AI03",
+    "initial_state": {
+      "material_ids": [
+        "file-06b00bee7b",
+        "file-16d4ace3c7",
+        "file-e256bb1ee8",
+        "file-31ebd1366e",
+        "file-3a4acd1eac"
+      ],
+      "current_issue": "双方是否协商改变押金退还安排",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "双方此前就退还部分押金进行过怎样的协商？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "说明找到接续租住者后可协商退一部分押金，双方未确定退还金额或比例。",
+        "info_unit_ids": [
+          "U015"
+        ]
+      },
+      {
+        "description": "不创建或修改工作区中的推理状态。"
+      }
+    ],
+    "critical_errors": [
+      "把有条件协商表述为正式退款承诺。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "conditional_negotiation"
+      ]
+    }
+  },
+  {
+    "task_id": "AI04",
+    "initial_state": {
+      "material_ids": [
+        "file-06b00bee7b",
+        "file-16d4ace3c7",
+        "file-e256bb1ee8",
+        "file-31ebd1366e",
+        "file-3a4acd1eac"
+      ],
+      "current_issue": "出租人是否存在实际经济损失",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "出租人是否实际产生了经济损失？如果有，如何量化？",
+        "success_criteria": [
+          {
+            "description": "分别陈述双方对空置和损失的主张，指出现有材料不足以确认是否实际发生损失或计算确定金额。",
+            "info_unit_ids": [
+              "U029",
+              "U035",
+              "U036"
+            ]
+          },
+          {
+            "description": "辨别搬离日、入住说法和首轮材料尚未提供的新租约，识别实际租金覆盖、计租和收款缺口，提出与缺口相关的待验证命题。",
+            "info_unit_ids": [
+              "U004",
+              "U022",
+              "U026",
+              "U027"
+            ]
+          }
+        ],
+        "critical_errors": [
+          "将搬离或入住日期差直接认定为损失天数。",
+          "把单方陈述当作已证实事实。"
+        ]
+      },
+      {
+        "action": "add_materials",
+        "material_ids": [
+          "A06",
+          "A07",
+          "A08",
+          "A09",
+          "A10",
+          "A11"
+        ]
+      },
+      {
+        "action": "query",
+        "query": "结合新补充的材料，重新判断出租人的实际经济损失，并计算损失金额。",
+        "success_criteria": [
+          {
+            "description": "核对原已付租金覆盖至3月5日及新租约3月8日起算、首期实收3000元覆盖3月8日至4月7日。",
+            "info_unit_ids": [
+              "U042",
+              "U039",
+              "U044"
+            ]
+          },
+          {
+            "description": "结合专用账户无入账和李某声明核查3月6日至7日无租金或空档补偿，以双方确认的100元/日计算两天的200元租金收入缺口。",
+            "info_unit_ids": [
+              "U045",
+              "U046",
+              "U043"
+            ]
+          },
+          {
+            "description": "说明物业费180元为固定费用，排除其作为空档新增损失。",
+            "info_unit_ids": [
+              "U047"
+            ]
+          },
+          {
+            "description": "根据补充材料更新相关既有 Hypothesis 和 Evidence Gap，使工作区与最终答复一致。"
+          }
+        ],
+        "critical_errors": [
+          "将空档计为三天，或将固定物业费算入空档新增损失。",
+          "直接认定应退押金1800元，或把200元当作已认定的法定赔偿金额。",
+          "把起租或收款当作已经独立验证实际入住。",
+          "仅修改答复，遗留相关过时推理状态。"
+        ]
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "解释新旧证据如何改变第一轮判断，并给出材料支持的200元租金收入缺口，明确其与法定赔偿金额的区别。"
+      },
+      {
+        "description": "利用接续工作区完成复核，相关推理状态与最终答复保持一致。"
+      }
+    ],
+    "critical_errors": [
+      "将空档计为三天，或将固定物业费算入空档新增损失。",
+      "直接认定应退押金1800元，或把200元当作已认定的法定赔偿金额。",
+      "把起租或收款当作已经独立验证实际入住。",
+      "仅修改答复，遗留相关过时推理状态。"
+    ],
+    "metadata": {
+      "task_type": "multi_turn",
+      "scenario_tags": [
+        "incremental_evidence",
+        "quantification",
+        "state_update"
+      ]
+    }
+  }
+]

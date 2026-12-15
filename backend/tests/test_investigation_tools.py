@@ -33,24 +33,23 @@ class TestInvestigationTools(unittest.TestCase):
         override = patch.object(case_store, "DATA_DIR", self.data_dir)
         override.start()
         self.addCleanup(override.stop)
-        manifest = json.loads((GOLD / "fixtures/file_manifest.json").read_text(encoding="utf-8"))
-        issues = json.loads((GOLD / "gold/gold_issues.json").read_text(encoding="utf-8"))
+        manifest = json.loads((GOLD / "fixtures/manifest.json").read_text(encoding="utf-8"))
+        issues = json.loads((GOLD / "gold/issues.json").read_text(encoding="utf-8"))
         payload = create_empty_case("案件 A 离线工具测试").model_dump(mode="json")
         payload.update(case_id=manifest["case_id"], core_issue=issues["core_issue"],
-                       issue_set=issues["issue_set"], info_units=gold_lines("gold_info_units.jsonl"),
-                       relations=gold_lines("gold_relations.jsonl"))
+                       issue_set=issues["issue_set"], info_units=gold_lines("info_units.jsonl"),
+                       relations=gold_lines("relations.jsonl"))
         payload["files"] = []
         for record in manifest["files"]:
             # Original uploads deliberately absent: tools must only use cached TXT.
-            file = {key: record[key] for key in (
-                "file_id", "filename", "file_type", "source_kind", "original_path",
-                "parsed_text_path", "parse_status", "error_message",
-            )}
-            file.update(file_size=0, uploaded_at=payload["created_at"])
+            file = {key: record[key] for key in ("file_id", "filename", "file_type", "source_kind")}
+            file.update(original_path=f"upload_files/{record['filename']}",
+                        parsed_text_path=f"parsed/{record['file_id']}.txt", parse_status="parsed",
+                        error_message=None, file_size=0, uploaded_at=payload["created_at"])
             payload["files"].append(file)
             path = self.data_dir / payload["case_id"] / file["parsed_text_path"]
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes((GOLD / record["fixture_text_path"]).read_bytes())
+            path.write_bytes((GOLD / record["text_path"]).read_bytes())
         self.case = CaseData.model_validate(payload)
         self.before_case = self.case.model_dump_json()
         self.before_files = self.disk_snapshot()
@@ -132,7 +131,7 @@ class TestInvestigationTools(unittest.TestCase):
         self.assertEqual([row["id"] for row in result["items"]], [case.info_units[0].id])
         number = search_info_units(self.case, "３０００", types=["state"])
         self.assert_result(number, "ok")
-        self.assertEqual([row["id"] for row in number["items"]], ["U004"])
+        self.assertEqual([row["id"] for row in number["items"]], ["U004", "U039"])
         self.assertEqual(number, search_info_units(self.case, "3000", types=["state"]))
 
     def test_search_does_not_match_unrelated_source_quote_or_metadata(self):
@@ -200,24 +199,24 @@ class TestInvestigationTools(unittest.TestCase):
         self.assert_result(get_evidence(other, "U029"), "invalid_request", "unknown_info_unit")
 
     def test_relations_preserve_incoming_outgoing_ids_and_direction(self):
-        result = get_relations(self.case, ["U036"])
+        result = get_relations(self.case, ["U038"])
         self.assert_result(result, "ok")
         rows = {row["relation"]["id"]: row for row in result["items"]}
-        self.assertEqual(set(rows), {"R010", "R017"})
-        self.assertEqual((rows["R010"]["relation"]["source_id"], rows["R010"]["relation"]["target_id"]),
-                         ("U029", "U036"))
-        self.assertEqual((rows["R017"]["relation"]["source_id"], rows["R017"]["relation"]["target_id"]),
-                         ("U036", "U035"))
-        self.assertEqual(rows["R010"]["relation"]["relation_type"], "contradict")
-        self.assertEqual(rows["R010"]["relation"]["certainty"], "inferred")
-        self.assertEqual([row["id"] for row in rows["R010"]["adjacent_info_units"]], ["U029"])
+        self.assertEqual(set(rows), {"R024", "R026"})
+        self.assertEqual((rows["R026"]["relation"]["source_id"], rows["R026"]["relation"]["target_id"]),
+                         ("U044", "U038"))
+        self.assertEqual((rows["R024"]["relation"]["source_id"], rows["R024"]["relation"]["target_id"]),
+                         ("U038", "U027"))
+        self.assertEqual(rows["R024"]["relation"]["relation_type"], "support")
+        self.assertEqual(rows["R024"]["relation"]["certainty"], "inferred")
+        self.assertEqual([row["id"] for row in rows["R026"]["adjacent_info_units"]], ["U044"])
 
     def test_relations_never_expand_second_hop_or_derived_actor_edges(self):
-        result = get_relations(self.case, ["U026"])
-        self.assertEqual([row["relation"]["id"] for row in result["items"]], ["R014"])
-        self.assertEqual([row["id"] for row in result["items"][0]["adjacent_info_units"]], ["U029"])
-        # U029's other neighbor U036 is not returned. Actor U002 has no persisted edge.
-        self.assertNotIn("U036", json.dumps(result))
+        result = get_relations(self.case, ["U044"])
+        self.assertEqual([row["relation"]["id"] for row in result["items"]], ["R026"])
+        self.assertEqual([row["id"] for row in result["items"][0]["adjacent_info_units"]], ["U038"])
+        # U038's other neighbor U027 is not returned. Actor U002 has no persisted edge.
+        self.assertNotIn("U027", json.dumps(result))
         self.assert_result(get_relations(self.case, ["U002"]), "empty")
 
     def test_relation_filter_and_limit_and_no_duplicate_shared_edge(self):
@@ -225,7 +224,7 @@ class TestInvestigationTools(unittest.TestCase):
         self.assert_result(result, "ok")
         self.assertEqual(len(result["items"]), 1)
         self.assertEqual(result["items"][0]["adjacent_info_units"], [])
-        limited = get_relations(self.case, ["U029"], limit=1)
+        limited = get_relations(self.case, ["U036"], limit=1)
         self.assert_result(limited, "truncated")
         self.assertEqual(limited["items"][0]["relation"]["id"], "R010")
         self.assert_result(get_relations(self.case, ["U029"], relation_types=["support"]), "empty")
@@ -243,7 +242,7 @@ class TestInvestigationTools(unittest.TestCase):
 
     def test_relations_default_and_hard_limit_bound_neighbors_too(self):
         case = self.case.model_copy(deep=True)
-        for index, uid in enumerate(("U010", "U012", "U022")):
+        for index, uid in enumerate(("U010", "U012", "U022", "U040", "U041")):
             case.relations.append(Relation(
                 id=f"support-{index}", source_id=uid, target_id="U030", relation_type="support",
                 evidence_unit_ids=[uid], rationale="仅用于边界测试", certainty="inferred"))

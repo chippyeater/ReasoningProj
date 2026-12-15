@@ -4,7 +4,7 @@ import unittest
 
 from pydantic import TypeAdapter, ValidationError
 
-from support import GOLD, gold_lines
+from support import GOLD, REPO, gold_lines
 from app import case_store
 from app.case_service import create_empty_case
 from app.errors import AppError
@@ -14,20 +14,19 @@ from app.schemas import (
 )
 
 
-def lines(name):
-    return gold_lines(name)
+VIEW_PAYLOADS = json.loads((REPO / "backend/tests/fixtures/view_payloads.json").read_text(encoding="utf-8"))
 
 
 class TestSchema(unittest.TestCase):
     def setUp(self):
-        self.units = lines("gold_info_units.jsonl")
-        issues = json.loads((GOLD / "gold/gold_issues.json").read_text(encoding="utf-8"))
+        self.units = gold_lines("info_units.jsonl")
+        issues = json.loads((GOLD / "gold/issues.json").read_text(encoding="utf-8"))
         self.extraction = ExtractionOutput(core_issue=issues["core_issue"], issue_set=issues["issue_set"],
                                            info_units=self.units)
 
     def test_current_gold_and_relations_obey_contract(self):
-        self.assertEqual(len(self.extraction.info_units), 17)
-        relations = [Relation.model_validate(row) for row in lines("gold_relations.jsonl")]
+        self.assertEqual(len(self.extraction.info_units), 28)
+        relations = [Relation.model_validate(row) for row in gold_lines("relations.jsonl")]
         self.assertEqual(len(relations), 7)
         check_relations(self.extraction.info_units, relations)
         self.assertNotIn("summary", self.extraction.info_units[0].model_dump())
@@ -84,7 +83,7 @@ class TestSchema(unittest.TestCase):
             ExtractionOutput.model_validate(payload)
 
     def test_relation_endpoints_evidence_and_types(self):
-        relations = [Relation.model_validate(row) for row in lines("gold_relations.jsonl")]
+        relations = [Relation.model_validate(row) for row in gold_lines("relations.jsonl")]
         for change in ({"target_id": "missing"}, {"evidence_unit_ids": ["missing"]},
                        {"relation_type": "actor_of"}):
             payload = relations[0].model_dump(mode="json") | change
@@ -93,8 +92,7 @@ class TestSchema(unittest.TestCase):
                 check_relations(self.extraction.info_units, [relation])
 
     def test_all_three_view_payloads_and_claim_role(self):
-        cases = lines("gold_view_cases.jsonl")
-        payloads = [row["expected"]["reference_payload"] for row in cases]
+        payloads = VIEW_PAYLOADS
         self.assertEqual({payload["view_type"] for payload in payloads}, {"conflict", "timeline", "hypothesis"})
         for payload in payloads:
             TypeAdapter(ViewPayload).validate_python(payload)
@@ -108,8 +106,7 @@ class TestSchema(unittest.TestCase):
             HypothesisView(view_type="hypothesis", title="测试假设", hypothesis="待验证假设", missing_information=[], steps=[
                 {"id":"a","claim":"第一步骤","supporting_info_unit_ids":[],"opposing_info_unit_ids":[],"depends_on_step_ids":["a"]}])
         timeline = TimelineView.model_validate(next(
-            row["expected"]["reference_payload"] for row in lines("gold_view_cases.jsonl")
-            if row["expected"]["view_type"] == "timeline"))
+            payload for payload in VIEW_PAYLOADS if payload["view_type"] == "timeline"))
         self.assertIsNone(timeline.events[-1].sort_date)
 
     def test_source_unicode_offsets(self):

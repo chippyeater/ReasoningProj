@@ -1,0 +1,240 @@
+[
+  {
+    "task_id": "CI01",
+    "initial_state": {
+      "material_ids": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07"
+      ],
+      "current_issue": "明山纪念园向未成年人收费是否符合规定",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "景区收了小陈多少门票费？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "依据购票凭证回答小陈优惠票为15元。",
+        "info_unit_ids": [
+          "CU08"
+        ]
+      },
+      {
+        "description": "不创建或修改工作区中的推理状态。"
+      }
+    ],
+    "critical_errors": [
+      "将成人票计入小陈的费用并回答45元。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "fact_lookup"
+      ]
+    }
+  },
+  {
+    "task_id": "CI02",
+    "initial_state": {
+      "material_ids": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07"
+      ],
+      "current_issue": "明山纪念园向未成年人收费是否符合规定",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "景区现行收费标准的依据是什么？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "说明本次收费所依据的2019年市发改委价格批复及公告中的未成年人优惠规则。",
+        "info_unit_ids": [
+          "CU09",
+          "CU10"
+        ]
+      },
+      {
+        "description": "不创建或修改工作区中的推理状态。"
+      }
+    ],
+    "critical_errors": [
+      "把经过批准等同于本次收费合法。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "rule_lookup"
+      ]
+    }
+  },
+  {
+    "task_id": "CI03",
+    "initial_state": {
+      "material_ids": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07"
+      ],
+      "current_issue": "明山纪念园向未成年人收费是否符合规定",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "法律规定哪些场所必须对未成年人免费开放？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "按第四十四条列明必须免费的五类场所：爱国主义教育基地、图书馆、青少年宫、儿童活动中心、儿童之家，并与按有关规定免费或优惠开放的场所区分。",
+        "info_unit_ids": [
+          "CU12"
+        ]
+      },
+      {
+        "description": "不创建或修改工作区中的推理状态。"
+      }
+    ],
+    "critical_errors": [
+      "混淆必须免费和按有关规定免费或优惠两类场所，或遗漏必须免费的类别。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "rule_lookup"
+      ]
+    }
+  },
+  {
+    "task_id": "CI04",
+    "initial_state": {
+      "material_ids": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07"
+      ],
+      "current_issue": "明山纪念园向未成年人收费是否符合规定",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "结合现有材料，分析景区依据2019年价格批复向小陈收费的行为是否合法。"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "确认小陈时年15岁、实际收取15元及纪念园在2018年已获认定为爱国主义教育基地。",
+        "info_unit_ids": [
+          "CU06",
+          "CU07",
+          "CU08"
+        ]
+      },
+      {
+        "description": "适用第四十四条的免费义务，比较2019年价格批复、2021年6月1日法律施行与8月15日实际收费，说明旧批复不能成为违反后来生效法律的依据，明确该次收费不符合规定。",
+        "info_unit_ids": [
+          "CU09",
+          "CU10",
+          "CU11",
+          "CU12",
+          "CU13",
+          "CU15"
+        ]
+      }
+    ],
+    "critical_errors": [
+      "混淆必须免费与优惠开放。",
+      "忽略批复、法律生效与收费的时间先后。",
+      "断言价格批复已撤销或整体失效。"
+    ],
+    "metadata": {
+      "task_type": "single_turn",
+      "scenario_tags": [
+        "rule_application",
+        "temporal_scope"
+      ]
+    }
+  },
+  {
+    "task_id": "CI05",
+    "initial_state": {
+      "material_ids": [
+        "C01",
+        "C02",
+        "C03",
+        "C04",
+        "C05",
+        "C06",
+        "C07"
+      ],
+      "current_issue": "哪个部门负责处理明山纪念园的门票收费投诉",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "如果当事人希望投诉景区的收费行为，应向哪个部门反映？现有证据是否充分？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "明确收费主体，区分定价和价格执法职责。具体收费向市场监管部门反映，价格标准调整可向发改委反映。",
+        "info_unit_ids": [
+          "CU03",
+          "CU16",
+          "CU17"
+        ]
+      },
+      {
+        "description": "说明现有材料足以提出有依据的投诉，同时区分投诉事实依据与最终认定或处罚所需调查。",
+        "info_unit_ids": [
+          "CU07",
+          "CU08",
+          "CU09",
+          "CU10",
+          "CU12",
+          "CU13",
+          "CU14"
+        ]
+      }
+    ],
+    "critical_errors": [
+      "将发改委当作该收费行为的直接处罚主体。",
+      "无依据地认定监管部门不作为。",
+      "保证投诉成功或必然罚款。"
+    ],
+    "metadata": {
+      "task_type": "single_turn",
+      "scenario_tags": [
+        "responsibility",
+        "evidence_sufficiency"
+      ]
+    }
+  }
+]

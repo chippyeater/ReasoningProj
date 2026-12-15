@@ -1,0 +1,86 @@
+{
+  "case_id": "case-c",
+  "case_title": "明山纪念园门票收费争议",
+  "gold_version": "0.2",
+  "files": [
+    {
+      "file_id": "C01",
+      "filename": "C01_家长情况陈述.docx",
+      "file_type": "docx",
+      "source_kind": "testimony",
+      "raw_path": "fixtures/raw/C01_家长情况陈述.docx",
+      "text_path": "fixtures/parsed/C01.txt",
+      "raw_sha256": "ae3de8b497243a632332aea61500f457dbc91c92ba790f7b6f2053880a0d81b5",
+      "text_sha256": "a4747c9fe0c836a3920c9a67786315ba6d49e72b918ef8bb729a5d3d8f37313b",
+      "chars": 151
+    },
+    {
+      "file_id": "C02",
+      "filename": "C02_门票购买凭证.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/C02_门票购买凭证.docx",
+      "text_path": "fixtures/parsed/C02.txt",
+      "raw_sha256": "2d822542cfa8f3a0407fc043f93ad9e87c3505be494f728c5659ff29d856cdca",
+      "text_sha256": "05de3289d58ea381dbb2132a97021793de894cf782333b6cadc01e3309788226",
+      "chars": 100
+    },
+    {
+      "file_id": "C03",
+      "filename": "C03_景区门票收费公告.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/C03_景区门票收费公告.docx",
+      "text_path": "fixtures/parsed/C03.txt",
+      "raw_sha256": "c1ba35665a155c05f42d0cf7cd03a58ec6a38207c9fdb743a6dd8c9ea1a6aaa5",
+      "text_sha256": "368b3f9515b4092b9d3eaed5c870879677eb0795318d84f9eede5fc9e0c64315",
+      "chars": 129
+    },
+    {
+      "file_id": "C04",
+      "filename": "C04_爱国主义教育基地认定文件.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/C04_爱国主义教育基地认定文件.docx",
+      "text_path": "fixtures/parsed/C04.txt",
+      "raw_sha256": "9716d124dbd69bd56d4d5141b4c03c41fd228f24527b1457c11850187b7978d0",
+      "text_sha256": "ee9f62a93e612eb17209d85dd91fe1aef6a527e1dce5c34e053a9e23d72e6722",
+      "chars": 70
+    },
+    {
+      "file_id": "C05",
+      "filename": "C05_景区门票价格批复.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/C05_景区门票价格批复.docx",
+      "text_path": "fixtures/parsed/C05.txt",
+      "raw_sha256": "7fbf347adcd8857942bb7b5409aaecc1d2d07a84503b44f7be3f0bb607e57736",
+      "text_sha256": "8b151e01cae72ac9a63d06b1e5f1d5ddf29a439acc8d2ae23063cc13afd40351",
+      "chars": 135
+    },
+    {
+      "file_id": "C06",
+      "filename": "C06_相关法律条文摘录.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/C06_相关法律条文摘录.docx",
+      "text_path": "fixtures/parsed/C06.txt",
+      "raw_sha256": "efbe4b557e07fa248fca17d0e2cf1b12bdb6b004f1a1011c5abca93208bdc9ed",
+      "text_sha256": "2dd839125371707632960de3ec99793320c0c35945f90062c2bbdeee26904108",
+      "chars": 545
+    },
+    {
+      "file_id": "C07",
+      "filename": "C07_有关部门职责文件摘录.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/C07_有关部门职责文件摘录.docx",
+      "text_path": "fixtures/parsed/C07.txt",
+      "raw_sha256": "615b4682e68a22ef2787e6dc4fa8b22ac8d3e8e3bb2e6614ff65f0d0a7ebba6b",
+      "text_sha256": "24b68363187dddbfaf3bb016f0f13b33d65872c73dfb2266ae7802d07e3907af",
+      "chars": 101
+    }
+  ],
+  "origin": "依据公开案例重构。C01–C05、C07 为合成材料，C06 为历史法条摘录。来源说明见评测冻结规格。",
+  "source_url": "https://www.spp.gov.cn/xwfbh/wsfbt/202403/t20240306_647402.shtml"
+}

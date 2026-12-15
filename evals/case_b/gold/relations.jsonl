@@ -1,0 +1,7 @@
+{"id": "BR01", "source_id": "BU07", "target_id": "BU03", "relation_type": "about", "evidence_unit_ids": ["BU07", "BU03"], "rationale": "有罪供述明确针对该手机盗窃事件。", "certainty": "explicit"}
+{"id": "BR02", "source_id": "BU10", "target_id": "BU07", "relation_type": "contradict", "evidence_unit_ids": ["BU10", "BU07"], "rationale": "付某明确否认实施盗窃，并直接否定先前有罪供述的真实性。", "certainty": "explicit"}
+{"id": "BR03", "source_id": "BU08", "target_id": "BU09", "relation_type": "contradict", "evidence_unit_ids": ["BU08", "BU09"], "rationale": "双方关于手机被拿走时是否充电的主张不兼容；不判定哪一方真实。", "certainty": "inferred"}
+{"id": "BR05", "source_id": "BU14", "target_id": "BU11", "relation_type": "support", "evidence_unit_ids": ["BU14", "BU11"], "rationale": "手机定位与其自述地点相符，提供有限佐证，不能单独确认本人所在地。", "certainty": "inferred"}
+{"id": "BR06", "source_id": "BU15", "target_id": "BU11", "relation_type": "support", "evidence_unit_ids": ["BU15", "BU11"], "rationale": "骑行活动记录提供有限佐证，但账户使用者身份仍需核查。", "certainty": "inferred"}
+{"id": "BR07", "source_id": "BU16", "target_id": "BU11", "relation_type": "support", "evidence_unit_ids": ["BU16", "BU11"], "rationale": "其他主体对其案发前后生活、工作地点的陈述提供有限佐证。", "certainty": "inferred"}
+{"id": "BR08", "source_id": "BU18", "target_id": "BU12", "relation_type": "support", "evidence_unit_ids": ["BU18", "BU12"], "rationale": "证件补换记录支持其曾遗失身份证的陈述。", "certainty": "inferred"}

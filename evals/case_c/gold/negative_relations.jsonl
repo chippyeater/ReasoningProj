@@ -1,0 +1,7 @@
+{"id": "CN01", "source_id": "CU08", "target_id": "CU12", "relation_type": "contradict", "reason": "行为和规则可同时存在，是否违反规范由调查判断。"}
+{"id": "CN02", "source_id": "CU10", "target_id": "CU08", "relation_type": "support", "reason": "批复不能证明实际收费发生。"}
+{"id": "CN03", "source_id": "CU07", "target_id": "CU12", "relation_type": "support", "reason": "资质是适用条件，不证明规则成立。"}
+{"id": "CN04", "source_id": "CU06", "target_id": "CU11", "relation_type": "support", "reason": "年龄是适用条件，不证明法律定义。"}
+{"id": "CN05", "source_id": "CU15", "target_id": "CU10", "relation_type": "contradict", "reason": "效力层级原则与收费标准不是直接相反命题。"}
+{"id": "CN06", "source_id": "CU16", "target_id": "CU17", "relation_type": "contradict", "reason": "不同职责可以并存。"}
+{"id": "CN07", "source_id": "CU14", "target_id": "CU17", "relation_type": "support", "reason": "国家法律的分工原则不能单独证明地方具体职责。"}

@@ -73,8 +73,15 @@
   "gold": {
     "case_a": {
       "version": "1.8",
-      "manifest": "evals/case_a/tests/test_manifest.json",
-      "rubric": "evals/case_a/gold/evaluation_rubric.json"
+      "manifest": "evals/case_a/fixtures/manifest.json"
+    },
+    "case_b": {
+      "version": "1.0",
+      "manifest": "evals/case_b/fixtures/manifest.json"
+    },
+    "case_c": {
+      "version": "0.2",
+      "manifest": "evals/case_c/fixtures/manifest.json"
     }
   }
 }

@@ -30,14 +30,14 @@ Set-Location backend
 & .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-验证当前 v0.3 代码和唯一的案件 A Gold v1.8；这些命令不调用真实模型：
+在仓库根目录验证 v0.3 生产契约与已入库的案件 A、B、C。静态评测校验使用生产解析器和 Schema，无需模型或 Langfuse。
 
 ```powershell
 & .\backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests -p 'test_*.py'
 & .\backend\.venv\Scripts\python.exe scripts/sync_versions.py --check
-& .\backend\.venv\Scripts\python.exe evals/case_a/tests/check_docx_parsing.py
-& .\backend\.venv\Scripts\python.exe evals/case_a/tests/validate_eval.py
-& .\backend\.venv\Scripts\python.exe -m unittest discover -s evals/case_a/tests -p 'test_*.py'
+$env:PYTHONPATH = "backend"
+& .\backend\.venv\Scripts\python.exe -m evals.validate
+& .\backend\.venv\Scripts\python.exe -m unittest evals.test_validate
 ```
 
 ## HTTP 接口
@@ -126,7 +126,7 @@ backend/.venv/Scripts/python.exe scripts/baseline_extraction.py CASE_ID --file-i
 授权头不写日志，已配置 API Key / Token 在日志中脱敏。
 
 根目录 `versions.json` 登记稳定文件名 Prompt 的逻辑名称、路径、递增数字版本和内容 SHA-256，
-并独立登记当前 Schema `0.3` 与案件 A Gold `1.8`。修改 Prompt 后运行：
+并独立登记当前 Schema `0.3` 与各案件的 Gold 版本。修改 Prompt 后运行：
 
 ```powershell
 & .\backend\.venv\Scripts\python.exe scripts/sync_versions.py --check

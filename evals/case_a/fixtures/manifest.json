@@ -1,0 +1,130 @@
+{
+  "case_id": "case-4325561f",
+  "case_title": "MVP案件",
+  "origin": "初始材料沿用既有评测与提取请求快照。补充材料为评测冻结规格中的重构材料。",
+  "gold_version": "1.8",
+  "source_url": "https://github.com/chippyeater/ReasoningProj/blob/main/backend/data/case-4325561f/llm_logs/20260331T141925321170Z_extraction_success_99f43f.json",
+  "files": [
+    {
+      "file_id": "file-06b00bee7b",
+      "filename": "李某笔录.docx",
+      "file_type": "docx",
+      "source_kind": "testimony",
+      "raw_path": "fixtures/raw/李某笔录.docx",
+      "text_path": "fixtures/parsed/file-06b00bee7b.txt",
+      "raw_sha256": "0486311890b617ad66534be65cf0bb7549f1b7414f462bc52d1f0c43f8c340c9",
+      "text_sha256": "bf078aff9224eeab6a7e499d761c6a4b7018879af3df7da9aa4e6b3583b81f9d",
+      "chars": 170
+    },
+    {
+      "file_id": "file-16d4ace3c7",
+      "filename": "聊天记录（节选）.docx",
+      "file_type": "docx",
+      "source_kind": "communication",
+      "raw_path": "fixtures/raw/聊天记录（节选）.docx",
+      "text_path": "fixtures/parsed/file-16d4ace3c7.txt",
+      "raw_sha256": "6499a56f833c82c35619087f0e1b62c39f7a381e04b3990a2eb7d5d355e1fd57",
+      "text_sha256": "06705e197980a5ba7aa4a6129fb7a976e52080e40e38c1fc0a9d80d2a0f7b7b4",
+      "chars": 229
+    },
+    {
+      "file_id": "file-e256bb1ee8",
+      "filename": "张某笔录.docx",
+      "file_type": "docx",
+      "source_kind": "testimony",
+      "raw_path": "fixtures/raw/张某笔录.docx",
+      "text_path": "fixtures/parsed/file-e256bb1ee8.txt",
+      "raw_sha256": "fa0a4b1e4c41d4c4861faf91ad9f1f298d06455d75da30444f9b8b944db278b2",
+      "text_sha256": "76e3db737794a41f78a7d8c13cab4d1526310a224b8b31fdb3309d1c71ac64fb",
+      "chars": 180
+    },
+    {
+      "file_id": "file-31ebd1366e",
+      "filename": "转账记录.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/转账记录.docx",
+      "text_path": "fixtures/parsed/file-31ebd1366e.txt",
+      "raw_sha256": "6c6536e35f3519f95c68b20c1a035eda6966366f8c519f84702019e8cd8d86c8",
+      "text_sha256": "158923aae89e45b7bdecea4c973f317eb4636f9484805597cbf60a038a082706",
+      "chars": 63
+    },
+    {
+      "file_id": "file-3a4acd1eac",
+      "filename": "租房合同.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/租房合同.docx",
+      "text_path": "fixtures/parsed/file-3a4acd1eac.txt",
+      "raw_sha256": "c367ef54cd9f8a5bfabe449fd87895b972134c75ea3aff437afe853d37f58b9e",
+      "text_sha256": "40dc9152e80193833776b57fc4d0040b96838fe8428222fc9a688d52e54eaa25",
+      "chars": 242
+    },
+    {
+      "file_id": "A06",
+      "filename": "A06_新租客房屋租赁合同.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/A06_新租客房屋租赁合同.docx",
+      "text_path": "fixtures/parsed/A06.txt",
+      "raw_sha256": "59b50a97ab6e83f1b626baec5730a725c6f3ea0a3d675487e596f8e2ae4e308e",
+      "text_sha256": "86766084642a0b6c32dea0f370cd5aa9bb51837b0306aa37979563bc4378aa91",
+      "chars": 384
+    },
+    {
+      "file_id": "A07",
+      "filename": "A07_房屋退租交接确认单.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/A07_房屋退租交接确认单.docx",
+      "text_path": "fixtures/parsed/A07.txt",
+      "raw_sha256": "411b928f6ef8e1090b87054913303177b8af41a0961488794c06c09f40aedf75",
+      "text_sha256": "a7153928621f377761247e70dd88eb9b29c3382a34fbe428be17d39646d47545",
+      "chars": 324
+    },
+    {
+      "file_id": "A08",
+      "filename": "A08_租金结算情况确认单.docx",
+      "file_type": "docx",
+      "source_kind": "document",
+      "raw_path": "fixtures/raw/A08_租金结算情况确认单.docx",
+      "text_path": "fixtures/parsed/A08.txt",
+      "raw_sha256": "5b267e111184b0599c9d23d5e5e3c98d9f2fa20dad7b39af222854cb2d1845ed",
+      "text_sha256": "1bd7c5fb5f7cffb5c74079c96d3c0b2b0c1c83951b48d964275239c2ab9b5a21",
+      "chars": 384
+    },
+    {
+      "file_id": "A09",
+      "filename": "A09_银行电子转账回单.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/A09_银行电子转账回单.docx",
+      "text_path": "fixtures/parsed/A09.txt",
+      "raw_sha256": "e7dc36087bcba5f165e9e53e62452bf12fd5effd52d99cff672a6e0ea61bbd69",
+      "text_sha256": "846a69d6a0b6ab9c1775a4ea807a84db8f5bb913eb1bbac2b6f16f534ec13fc5",
+      "chars": 259
+    },
+    {
+      "file_id": "A10",
+      "filename": "A10_租金收款账户交易明细及收款情况说明.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/A10_租金收款账户交易明细及收款情况说明.docx",
+      "text_path": "fixtures/parsed/A10.txt",
+      "raw_sha256": "300745fe06c69a6f8cb39bb342aaf40b095059f4512884248eb87b1e07c5825f",
+      "text_sha256": "608a4e0d9ace2d21568da25e0ee95563204ef1861d8d577d26c1866de69dcf3e",
+      "chars": 429
+    },
+    {
+      "file_id": "A11",
+      "filename": "A11_物业服务费缴费通知及收据.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/A11_物业服务费缴费通知及收据.docx",
+      "text_path": "fixtures/parsed/A11.txt",
+      "raw_sha256": "92964dc499fa3e343f36a9a74bfa8dd7b107f1b360e04afb2cc02609cb746f24",
+      "text_sha256": "4563d9301fd33a10e6aa7073ac133bd9cc0cb21b73cf2ae9e3d69d1d92f3e1e9",
+      "chars": 181
+    }
+  ]
+}

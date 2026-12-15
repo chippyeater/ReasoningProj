@@ -1,0 +1,7 @@
+{"id": "R005", "source_id": "U008", "target_id": "U019", "relation_type": "support", "certainty": "explicit", "rationale": "李某在笔录中明确以合同关于提前退租不退押金的条款作为拒退依据。条款支持其所援引的合同依据，不能据此认定法律主张成立。", "evidence_unit_ids": ["U008", "U019"]}
+{"id": "R010", "source_id": "U029", "target_id": "U036", "relation_type": "contradict", "certainty": "inferred", "rationale": "双方对是否存在实际经济损失持相反意见。", "evidence_unit_ids": ["U029", "U036"]}
+{"id": "R011", "source_id": "U030", "target_id": "U019", "relation_type": "contradict", "certainty": "inferred", "rationale": "双方对押金是否应被全部扣除持相反立场。", "evidence_unit_ids": ["U030", "U019"]}
+{"id": "R024", "source_id": "U038", "target_id": "U027", "relation_type": "support", "certainty": "inferred", "rationale": "新合同佐证原笔录关于新租客另签租约的陈述。", "evidence_unit_ids": ["U038", "U027"]}
+{"id": "R025", "source_id": "U040", "target_id": "U022", "relation_type": "support", "certainty": "inferred", "rationale": "交接单所载交还日期支持原陈述的搬离日期。实际交还房屋和实际搬离是不同事件。", "evidence_unit_ids": ["U040", "U022"]}
+{"id": "R026", "source_id": "U044", "target_id": "U038", "relation_type": "about", "certainty": "explicit", "rationale": "银行回单明确援引2026年3月6日签订的租赁合同。", "evidence_unit_ids": ["U044", "U038"]}
+{"id": "R027", "source_id": "U045", "target_id": "U036", "relation_type": "support", "certainty": "inferred", "rationale": "结合原已付租金截止日、新租约计租日、实际首期租金覆盖范围、专用账户明细及李某对其他渠道收款的说明，共同支持存在租金收入缺口。专用账户无入账本身不足以推断损失。", "evidence_unit_ids": ["U042", "U039", "U044", "U045", "U046"]}

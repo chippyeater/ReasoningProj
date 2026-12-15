@@ -1,0 +1,75 @@
+{
+  "case_id": "case-b",
+  "case_title": "案件 B",
+  "gold_version": "1.0",
+  "origin": "依据公开指导案例重构的半合成材料，细节和适用边界见 CASE_B_SPEC.md。",
+  "source_url": "https://xzyl.jsjc.gov.cn/zt/dxal/202406/t20240624_417404.shtml",
+  "files": [
+    {
+      "file_id": "B01",
+      "filename": "B01_被害人陈述.docx",
+      "file_type": "docx",
+      "source_kind": "testimony",
+      "raw_path": "fixtures/raw/01_initial/B01_被害人陈述.docx",
+      "text_path": "fixtures/parsed/B01.txt",
+      "raw_sha256": "47f826c82cf906fca082215ffa799a713632d4cc1833dd9d69f00c920b45d0e6",
+      "text_sha256": "f4f2984fe2962b7f7733fa4e3eb31707a91d7fb111b3355718c6c5c795284918",
+      "chars": 152
+    },
+    {
+      "file_id": "B02",
+      "filename": "B02_监控及网吧登记信息调查记录.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/01_initial/B02_监控及网吧登记信息调查记录.docx",
+      "text_path": "fixtures/parsed/B02.txt",
+      "raw_sha256": "5fcee74eda61213ae677f2f4f7fd07a42bf42d2f37e2744cbfab48dc0ed4830b",
+      "text_sha256": "fca400e9692cd0bd554ad3fe8e86d6d4f43ed51a459d73ee2548683bb4dc077d",
+      "chars": 162
+    },
+    {
+      "file_id": "B03",
+      "filename": "B03_付某首次供述摘要.docx",
+      "file_type": "docx",
+      "source_kind": "testimony",
+      "raw_path": "fixtures/raw/01_initial/B03_付某首次供述摘要.docx",
+      "text_path": "fixtures/parsed/B03.txt",
+      "raw_sha256": "c44822141e5f251d1bf436b7856ff2c31a3057abcb64ee80b894f1e8642a8e69",
+      "text_sha256": "96801591a532ebd95615666bd913b0da31177a7959aaa3f7de51fa4496d75002",
+      "chars": 88
+    },
+    {
+      "file_id": "B04",
+      "filename": "B04_付某再次讯问陈述.docx",
+      "file_type": "docx",
+      "source_kind": "testimony",
+      "raw_path": "fixtures/raw/01_initial/B04_付某再次讯问陈述.docx",
+      "text_path": "fixtures/parsed/B04.txt",
+      "raw_sha256": "1ed481e81dedc2338d7ecf1b68770768c9fe1e65b6f6ef372c95cf961fde831b",
+      "text_sha256": "b49074d3119615fefb67068652a36b1188ae86a4021039e8c8639eca739e6f28",
+      "chars": 168
+    },
+    {
+      "file_id": "B05",
+      "filename": "B05_活动轨迹及证人核查记录.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/02_supplement/B05_活动轨迹及证人核查记录.docx",
+      "text_path": "fixtures/parsed/B05.txt",
+      "raw_sha256": "a053b46238131dfa4bee66803eb9b64fd24105b0d33df5a225668694da53554d",
+      "text_sha256": "41203e4e5accdc79311609882fa5929905fe6131e174d7dc0120a0e0779657ba",
+      "chars": 205
+    },
+    {
+      "file_id": "B06",
+      "filename": "B06_身份证件补换记录.docx",
+      "file_type": "docx",
+      "source_kind": "record",
+      "raw_path": "fixtures/raw/02_supplement/B06_身份证件补换记录.docx",
+      "text_path": "fixtures/parsed/B06.txt",
+      "raw_sha256": "1a09697cbd42dcea67c8ba0772f19854b52ea6db67f6361743aa6eb73df4f4e1",
+      "text_sha256": "fe3698bde3021e0c1e5e884652eedb5bdc75424ca52f2cc16eea105c9a668433",
+      "chars": 81
+    }
+  ]
+}

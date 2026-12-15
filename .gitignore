@@ -46,6 +46,7 @@ backend/logs/
 # ---------- runtime 数据（case 数据、法条语料均为本地 live data，不入 git）----------
 backend/data/
 evals/case_a/results/
+evals/results/
 
 # ---------- WorkBuddy / Agent 本地配置与记忆 ----------
 .workbuddy/

@@ -27,18 +27,15 @@ class RegistryFixture:
         self.root = root
         self.registry_path = root / "versions.json"
         (root / "backend/prompts").mkdir(parents=True)
-        (root / "evals/case_a/tests").mkdir(parents=True)
-        (root / "evals/case_a/gold").mkdir(parents=True)
+        (root / "evals/case_a/fixtures").mkdir(parents=True)
         self.prompts = {
             "extraction": root / "backend/prompts/extraction_system_prompt.md",
             "evidence_repair": root / "backend/prompts/extraction_evidence_repair_prompt.md",
         }
         self.prompts["extraction"].write_text("extraction prompt\n", encoding="utf-8")
         self.prompts["evidence_repair"].write_text("evidence repair prompt\n", encoding="utf-8")
-        (root / "evals/case_a/tests/test_manifest.json").write_text(
+        (root / "evals/case_a/fixtures/manifest.json").write_text(
             '{"gold_version":"1.8"}\n', encoding="utf-8")
-        (root / "evals/case_a/gold/evaluation_rubric.json").write_text(
-            '{"version":"1.8"}\n', encoding="utf-8")
         self.write_registry()
 
     def registry(self) -> dict:
@@ -55,8 +52,7 @@ class RegistryFixture:
             "schema": {"version": "0.3"},
             "gold": {"case_a": {
                 "version": "1.8",
-                "manifest": "evals/case_a/tests/test_manifest.json",
-                "rubric": "evals/case_a/gold/evaluation_rubric.json",
+                "manifest": "evals/case_a/fixtures/manifest.json",
             }},
         }
 

@@ -93,9 +93,9 @@ KnowledgeState 按 InfoUnit ID、Relation ID、SourceRef 的节点/索引合并�
 
 ```powershell
 backend/.venv/Scripts/python.exe -m unittest discover -s backend/tests -q
-backend/.venv/Scripts/python.exe -m unittest discover -s evals/case_a/tests -p 'test_*.py' -q
-backend/.venv/Scripts/python.exe evals/case_a/tests/validate_eval.py
-backend/.venv/Scripts/python.exe scripts/run_investigation_eval.py dry-run
+$env:PYTHONPATH = "backend"
+backend/.venv/Scripts/python.exe -m evals.validate
+backend/.venv/Scripts/python.exe -m unittest evals.test_validate
 backend/.venv/Scripts/python.exe scripts/sync_versions.py --sync
 backend/.venv/Scripts/python.exe scripts/sync_versions.py --check
 npm --prefix frontend run build
@@ -103,6 +103,6 @@ node --experimental-strip-types --test frontend/tests/investigation-presentation
 git diff --check
 ```
 
-测试覆盖不建计划的事实检索、单命题与相关缺口、多个独立或竞争命题及共享缺口、跨轮引用、去重/省略/重新读取、非法来源、empty/truncated/error、预算、Proposal 部分成功和整轮提交/撤销、Issue 隔离与 API。Case A 固定 Dataset/Gold/历史 Trace 不改写；Mock 不构成语义质量验收，真实模型行为需另行授权评测。
+测试覆盖不建计划的事实检索、单命题与相关缺口、多个独立或竞争命题及共享缺口、跨轮引用、去重/省略/重新读取、非法来源、empty/truncated/error、预算、Proposal 部分成功和整轮提交/撤销、Issue 隔离与 API。案件 A、B、C 的调查任务和语义验收条件随各案 `tasks.json` 保存。历史 Trace 保留原样。Mock 验证的是执行契约，真实模型行为需另行授权评测。
 
 本地 UI smoke 可用 `backend/.venv/Scripts/python.exe backend/tests/serve_agent_smoke.py` 启动隔离后端，并在 frontend 运行 `npm run dev -- --host 127.0.0.1`。它只模拟模型边界，不访问外部模型；案件修改与整轮提交只写临时目录。

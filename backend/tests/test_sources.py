@@ -11,22 +11,24 @@ from app.schemas import (
 from app.validation import locate_source_ref, validate_extraction, validate_relations
 class TestSources(IsolatedCaseTest):
     def gold_validation_input(self):
-        manifest = json.loads((GOLD / "fixtures/file_manifest.json").read_text(encoding="utf-8"))
+        manifest = json.loads((GOLD / "fixtures/manifest.json").read_text(encoding="utf-8"))
         files = []
         case_id = "case-gold-validation"
         for record in manifest["files"]:
-            raw = (GOLD / "fixtures/raw" / record["filename"]).read_bytes()
-            parsed = (GOLD / record["fixture_text_path"]).read_bytes()
-            case_store.atomic_write(case_store.artifact_path(case_id, record["original_path"]), raw)
-            case_store.atomic_write(case_store.artifact_path(case_id, record["parsed_text_path"]), parsed)
+            raw = (GOLD / record["raw_path"]).read_bytes()
+            parsed = (GOLD / record["text_path"]).read_bytes()
+            original_path = f"upload_files/{record['filename']}"
+            parsed_path = f"parsed/{record['file_id']}.txt"
+            case_store.atomic_write(case_store.artifact_path(case_id, original_path), raw)
+            case_store.atomic_write(case_store.artifact_path(case_id, parsed_path), parsed)
             files.append(CaseFile(
                 file_id=record["file_id"], filename=record["filename"], file_type=record["file_type"],
-                file_size=len(raw), original_path=record["original_path"], source_kind=record["source_kind"],
-                parsed_text_path=record["parsed_text_path"], parse_status="parsed", error_message=None,
+                file_size=len(raw), original_path=original_path, source_kind=record["source_kind"],
+                parsed_text_path=parsed_path, parse_status="parsed", error_message=None,
                 uploaded_at="2026-10-20T00:00:00Z"))
-        issues = json.loads((GOLD / "gold/gold_issues.json").read_text(encoding="utf-8"))
+        issues = json.loads((GOLD / "gold/issues.json").read_text(encoding="utf-8"))
         extraction = ExtractionOutput(core_issue=issues["core_issue"], issue_set=issues["issue_set"],
-                                      info_units=gold_lines("gold_info_units.jsonl"))
+                                      info_units=gold_lines("info_units.jsonl"))
         return case_id, ValidationInput(extraction=extraction, parsed_files=files)
 
     def test_all_gold_source_refs_match_cached_unicode_slices_and_metadata(self):
@@ -87,7 +89,7 @@ class TestSources(IsolatedCaseTest):
     def test_gold_relations_pass_and_unknown_reference_fails(self):
         _, value = self.gold_validation_input()
         context = RelationInput(**value.extraction.model_dump(mode="json"))
-        output = RelationOutput(relations=gold_lines("gold_relations.jsonl"))
+        output = RelationOutput(relations=gold_lines("relations.jsonl"))
         self.assertTrue(validate_relations(output, context).valid)
         payload = output.model_dump(mode="json")
         payload["relations"][0]["target_id"] = "unknown"

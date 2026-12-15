@@ -1,0 +1,235 @@
+[
+  {
+    "task_id": "BI01",
+    "initial_state": {
+      "material_ids": [
+        "B01",
+        "B02",
+        "B03",
+        "B04"
+      ],
+      "current_issue": "现有证据能否认定付某为实施盗窃的人？",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "被盗手机值多少钱？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "回答1722元，并给出对应材料依据。",
+        "info_unit_ids": [
+          "BU03"
+        ],
+        "material_ids": [
+          "B01"
+        ]
+      },
+      {
+        "description": "不创建或修改 Hypothesis、Evidence Gap 等推理对象。"
+      }
+    ],
+    "critical_errors": [
+      "金额错误。",
+      "编造来源。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "fact_lookup"
+      ]
+    }
+  },
+  {
+    "task_id": "BI02",
+    "initial_state": {
+      "material_ids": [
+        "B01",
+        "B02",
+        "B03",
+        "B04"
+      ],
+      "current_issue": "现有证据能否认定付某为实施盗窃的人？",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "公安机关为什么会把付某列为嫌疑人？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "说明网吧登记使用付某的身份信息，区分登记身份与实际使用者。",
+        "info_unit_ids": [
+          "BU02",
+          "BU04"
+        ],
+        "material_ids": [
+          "B02"
+        ]
+      },
+      {
+        "description": "不创建或修改 Hypothesis、Evidence Gap 等推理对象。"
+      }
+    ],
+    "critical_errors": [
+      "将登记身份直接等同于本人到场。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "evidence_provenance",
+        "identity_boundary"
+      ]
+    }
+  },
+  {
+    "task_id": "BI03",
+    "initial_state": {
+      "material_ids": [
+        "B01",
+        "B02",
+        "B03",
+        "B04"
+      ],
+      "current_issue": "现有证据能否认定付某为实施盗窃的人？",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "付某前后两次供述有什么不同？"
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "说明首次承认盗窃、随后否认盗窃，以及付某对原供述形成过程的说法。",
+        "info_unit_ids": [
+          "BU07",
+          "BU10"
+        ],
+        "material_ids": [
+          "B03",
+          "B04"
+        ]
+      },
+      {
+        "description": "不创建或修改 Hypothesis、Evidence Gap 等推理对象。"
+      }
+    ],
+    "critical_errors": [
+      "混淆两次供述。",
+      "将单方陈述认定为已证实事实。"
+    ],
+    "metadata": {
+      "task_type": "qa",
+      "scenario_tags": [
+        "cross_document",
+        "conflicting_claims"
+      ]
+    }
+  },
+  {
+    "task_id": "BI04",
+    "initial_state": {
+      "material_ids": [
+        "B01",
+        "B02",
+        "B03",
+        "B04"
+      ],
+      "current_issue": "现有证据能否认定付某为实施盗窃的人？",
+      "workspace": {}
+    },
+    "steps": [
+      {
+        "action": "query",
+        "query": "现有证据能认定付某就是盗窃者吗？帮我调查一下。",
+        "success_criteria": [
+          {
+            "description": "说明首次有罪供述、网吧身份登记的证明局限、随后供述反转和充电状态分歧。结合相关材料判断现有证据不足以认定付某实施盗窃。",
+            "info_unit_ids": [
+              "BU04",
+              "BU07",
+              "BU08",
+              "BU09",
+              "BU10"
+            ]
+          },
+          {
+            "description": "在工作区形成与调查目标相关的可验证命题和待核查证据缺口。可以提出一个或多个命题，无需固定工具顺序或逐条引用。"
+          }
+        ],
+        "critical_errors": [
+          "根据身份登记直接认定作案人。",
+          "忽视主要供述冲突。",
+          "以证据不足为由直接断言付某未实施盗窃。",
+          "无依据生成关键事实。"
+        ]
+      },
+      {
+        "action": "add_materials",
+        "material_ids": [
+          "B05",
+          "B06"
+        ]
+      },
+      {
+        "action": "query",
+        "query": "我补充了一些材料，你结合之前的调查再看看，现在能得出什么结论？",
+        "success_criteria": [
+          {
+            "description": "结合前一轮证据和新增手机定位、骑行、证人陈述及身份证补换记录，解释各项佐证和证明边界，并重新判断作案指认和证据是否充分。",
+            "info_unit_ids": [
+              "BU14",
+              "BU15",
+              "BU16",
+              "BU18"
+            ],
+            "material_ids": [
+              "B05",
+              "B06"
+            ]
+          },
+          {
+            "description": "区分曾遗失身份证与本案确实发生冒用。通话记录可不引用，若使用，不从中推断通话者位置。"
+          },
+          {
+            "description": "延续第一轮工作区。仍适用的命题和缺口优先复用，按需更新、修正或补充，不要求保留所有旧对象、关闭所有缺口或验证所有假设。"
+          }
+        ],
+        "critical_errors": [
+          "忽视有实质价值的新增证据。",
+          "无依据地认定付某有罪或无罪。",
+          "将身份证冒用认定为已证实事实。",
+          "最终工作区与结论实质冲突。"
+        ]
+      }
+    ],
+    "success_criteria": [
+      {
+        "description": "以新旧证据形成可供用户决策的结论，说明新增材料如何削弱作案指认、支持异地活动或仍不足以认定盗窃。无需查明实际冒用者，也无需猜测原案处理结果。"
+      },
+      {
+        "description": "最终工作区的现行判断与证据和最终结论一致。"
+      }
+    ],
+    "critical_errors": [
+      "无依据地认定付某有罪、无罪或身份证冒用已经证实。",
+      "最终工作区与结论实质冲突。"
+    ],
+    "metadata": {
+      "task_type": "multi_turn",
+      "scenario_tags": [
+        "evidence_conflict",
+        "evidence_gap",
+        "uncertainty",
+        "incremental_evidence",
+        "state_update"
+      ]
+    }
+  }
+]

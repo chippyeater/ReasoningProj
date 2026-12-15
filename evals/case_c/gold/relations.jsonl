@@ -1,0 +1,2 @@
+{"id": "CR01", "source_id": "CU09", "target_id": "CU10", "relation_type": "about", "certainty": "explicit", "rationale": "收费公告明确援引2019年价格批复。", "evidence_unit_ids": ["CU09", "CU10"]}
+{"id": "CR02", "source_id": "CU09", "target_id": "CU12", "relation_type": "contradict", "certainty": "inferred", "rationale": "结合纪念园资质、未成年人年龄定义和法律施行日期，两项规则对满6周岁且未满18周岁者的收费要求不兼容。该判断不表示旧批复已撤销。", "evidence_unit_ids": ["CU09", "CU12", "CU07", "CU11", "CU13"]}

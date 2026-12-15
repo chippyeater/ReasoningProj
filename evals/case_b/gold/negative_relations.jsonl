@@ -1,0 +1,10 @@
+{"id": "BN01", "source_id": "BU04", "target_id": "BU07", "relation_type": "support", "reason": "身份登记不能证明实际使用者身份，更不能直接证明付某盗窃。"}
+{"id": "BN02", "source_id": "BU04", "target_id": "BU11", "relation_type": "contradict", "reason": "身份信息出现在绵阳不等于付某本人在绵阳。"}
+{"id": "BN03", "source_id": "BU05", "target_id": "BU10", "relation_type": "support", "reason": "监控不能有效辨认身份，不等于证明付某没有盗窃。"}
+{"id": "BN04", "source_id": "BU06", "target_id": "BU10", "relation_type": "support", "reason": "证据缺失不能直接证明否认盗窃的陈述成立。"}
+{"id": "BN06", "source_id": "BU14", "target_id": "BU07", "relation_type": "contradict", "reason": "手机位置不能直接等同于本人位置。"}
+{"id": "BN07", "source_id": "BU17", "target_id": "BU11", "relation_type": "support", "reason": "通话记录未提供通话者地理位置。"}
+{"id": "BN08", "source_id": "BU17", "target_id": "BU04", "relation_type": "contradict", "reason": "时间间隔不能直接证明地点冲突或网吧实际使用者身份。"}
+{"id": "BN09", "source_id": "BU18", "target_id": "BU10", "relation_type": "support", "reason": "曾遗失身份证不能直接证明未实施本次盗窃。"}
+{"id": "BN10", "source_id": "BU18", "target_id": "BU04", "relation_type": "support", "reason": "遗失记录不能证明此次登记使用的是遗失证件。"}
+{"id": "BN11", "source_id": "BU04", "target_id": "BU02", "relation_type": "about", "reason": "仅有登记身份归属，不值得额外建立人物指向边。"}
