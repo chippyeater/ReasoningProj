@@ -40,6 +40,24 @@ $env:PYTHONPATH = "backend"
 & .\backend\.venv\Scripts\python.exe -m unittest evals.test_validate
 ```
 
+### 冻结评测集
+
+在仓库根目录设置 `$env:PYTHONPATH = "backend"`。以下两条命令只做离线检查：
+
+```powershell
+backend/.venv/Scripts/python.exe -m evals.runner plan
+backend/.venv/Scripts/python.exe -m unittest evals.test_runner evals.test_validate
+```
+
+获准实跑后使用 `python -m evals.runner run --allow-paid-models`。可通过
+`--capability extraction|relation|investigation` 选择单项能力。Judge 默认使用配置中的模型，
+`--judge-model` 可指定同一 Provider 的单独部署。添加 `--langfuse` 会使用现有配置同步版本化 Dataset，
+并发布 Experiment 和 Score。执行结果写入新建的 `evals/results/<run-id>/`，包含汇总、逐项评分和隔离的生产审计。
+
+Extraction 与 Relation 按完整案件评测。Relation 模型只接收生产 Gold InfoUnit 输入及其 SourceRef。
+Investigation 按任务顺序添加材料，并以生产实际写入的工作区和有效 Proposal 作为状态评分依据。
+待人工复核的抽取或关系项单独标注，汇总同时报告实际计分项数。调查成功率以全部任务为分母，未确认通过的任务不计为成功。
+
 ## HTTP 接口
 
 服务入口：`backend/app/main.py`，默认地址 `http://localhost:8000`，文档 `/docs`。
