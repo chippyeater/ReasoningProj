@@ -160,19 +160,33 @@ async def run_locally(items, directory, config):
     return [await run_item(item, directory, config) for item in items]
 
 
+def version_timestamp(value):
+    try:
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("expected an ISO 8601 timestamp with a timezone") from exc
+    if timestamp.tzinfo is None:
+        raise argparse.ArgumentTypeError("expected an ISO 8601 timestamp with a timezone")
+    return timestamp.astimezone(timezone.utc)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", nargs="?", default="plan", choices=("plan", "run"))
+    parser.add_argument("operation", nargs="?", default="plan", choices=("plan", "sync-datasets", "run"))
     parser.add_argument("--capability", default="all", choices=("all", *STAGES))
     parser.add_argument("--allow-paid-models", action="store_true")
-    parser.add_argument("--langfuse", action="store_true", help="sync datasets and publish native experiments")
+    parser.add_argument("--langfuse", action="store_true", help="publish native Langfuse experiments")
+    parser.add_argument("--dataset-version", type=version_timestamp, metavar="TIMESTAMP",
+                        help="use the Langfuse snapshot at this ISO 8601 timestamp")
     parser.add_argument("--judge-model", help="judge deployment/model on the configured provider")
     parser.add_argument("--output", type=Path, help="new run directory, defaults to evals/results/<run-id>")
     args = parser.parse_args(argv)
     if args.operation == "run" and not args.allow_paid_models:
         parser.error("run requires --allow-paid-models")
-    if args.operation == "plan" and args.langfuse:
+    if args.operation != "run" and args.langfuse:
         parser.error("--langfuse requires run")
+    if args.dataset_version is not None and not (args.operation == "run" and args.langfuse):
+        parser.error("--dataset-version requires run --langfuse")
     stages = STAGES if args.capability == "all" else (args.capability,)
     cases = [load_frozen_case(path) for path in case_directories()]
     if not cases:
@@ -182,6 +196,14 @@ def main(argv=None):
     if args.operation == "plan":
         print(json.dumps({"items": {stage: [item.key for item in group] for stage, group in items.items()}},
                          ensure_ascii=False, indent=2))
+        return 0
+    if args.operation == "sync-datasets":
+        from .langfuse_eval import configured_client, ensure_dataset
+
+        client = configured_client()
+        for stage, group in items.items():
+            dataset = ensure_dataset(client, stage, group)
+            print(json.dumps({"dataset": dataset.name, "dataset_id": dataset.id, "items": len(dataset.items)}))
         return 0
     run_id = uuid4().hex
     directory = (args.output or EVALS / "results" / run_id).resolve()
@@ -196,7 +218,9 @@ def main(argv=None):
             client = configured_client()
         for stage, group in items.items():
             if args.langfuse:
-                results, experiment = run_remote(client, stage, group, directory, config, report)
+                results, experiment = run_remote(
+                    client, stage, group, directory, config, report, dataset_version=args.dataset_version,
+                )
             else:
                 with patch.dict(os.environ, {"LOGICWEAVER_OBSERVABILITY_ENABLED": "false"}):
                     results = asyncio.run(run_locally(group, directory, config))

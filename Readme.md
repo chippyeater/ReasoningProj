@@ -51,8 +51,14 @@ backend/.venv/Scripts/python.exe -m unittest evals.test_runner evals.test_valida
 
 获准实跑后使用 `python -m evals.runner run --allow-paid-models`。可通过
 `--capability extraction|relation|investigation` 选择单项能力。Judge 默认使用配置中的模型，
-`--judge-model` 可指定同一 Provider 的单独部署。添加 `--langfuse` 会使用现有配置同步版本化 Dataset，
-并发布 Experiment 和 Score。执行结果写入新建的 `evals/results/<run-id>/`，包含汇总、逐项评分和隔离的生产审计。
+`--judge-model` 可指定同一 Provider 的单独部署。添加 `--langfuse` 会同步 Dataset 的最新内容，并发布
+Experiment 和 Score。执行结果写入新建的 `evals/results/<run-id>/`，包含汇总、逐项评分和隔离的生产审计。
+
+仅同步 Dataset 使用 `python -m evals.runner sync-datasets`。三个固定名称为
+`LogicWeaver InfoUnit Extraction`、`LogicWeaver Relation Extraction` 和 `LogicWeaver Investigation Agent`。
+相同内容重复同步零写入，内容更新通过 Langfuse 生成原生版本。
+使用 `run --allow-paid-models --langfuse --dataset-version <ISO-8601 时间戳>` 在指定版本上运行 Experiment。
+时间戳可在 Langfuse 的 Dataset Items 版本视图中查看，必须带时区。历史运行只读取所选快照，并要求本地有匹配的冻结输入。
 
 Extraction 与 Relation 按完整案件评测。Relation 模型只接收生产 Gold InfoUnit 输入及其 SourceRef。
 Investigation 按任务顺序添加材料，并以生产实际写入的工作区和有效 Proposal 作为状态评分依据。

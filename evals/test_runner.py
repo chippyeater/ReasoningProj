@@ -1,5 +1,6 @@
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -204,16 +205,22 @@ class TestLangfuseExperiment(unittest.TestCase):
         import httpx
         from langfuse import Langfuse
         from langfuse.api import Dataset, DatasetItem
-        from langfuse._client.datasets import DatasetClient
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-        from .langfuse_eval import dataset_definition, run_remote
+        from .langfuse_eval import DATASET_NAMES, dataset_definition, run_remote
 
         case = load_frozen_case(EVALS / "case_b")
         item = Item("relation", case)
-        name, meta, entries = dataset_definition("relation", [item])
+        other = Item("relation", load_frozen_case(EVALS / "case_a"))
+        name = DATASET_NAMES["relation"]
+        entries = dataset_definition("relation", [item])
         stamp = datetime.now(timezone.utc)
+        dataset = Dataset(id="dataset", name=name, metadata={"capability": "relation"}, project_id="project",
+                          created_at=stamp, updated_at=stamp)
+        rows = [DatasetItem(id=item_id, **entry, dataset_id=dataset.id, dataset_name=name,
+                            created_at=stamp, updated_at=stamp, media_references=[])
+                for item_id, entry in entries.items()]
         exporter = InMemorySpanExporter()
         requests = []
 
@@ -222,6 +229,15 @@ class TestLangfuseExperiment(unittest.TestCase):
             if request.url.path.endswith("/projects"):
                 return httpx.Response(200, json={"data": [{"id": "project", "name": "offline",
                                       "organization": {"id": "org", "name": "offline"}, "metadata": {}}]})
+            if request.method == "GET" and request.url.path.endswith("/datasets/" + name):
+                return httpx.Response(200, json=dataset.model_dump(mode="json", by_alias=True))
+            if request.method == "GET" and request.url.path.endswith("/dataset-items"):
+                wire_version = request.url.params["version"]
+                self.assertEqual(datetime.fromisoformat(wire_version), stamp)
+                return httpx.Response(200, json={
+                    "data": [row.model_dump(mode="json", by_alias=True) for row in rows],
+                    "meta": {"page": 1, "limit": 50, "totalItems": 1, "totalPages": 1},
+                })
             if request.method == "POST" and request.url.path.endswith("/scores"):
                 return httpx.Response(202, json={"message": "Accepted"})
             raise AssertionError(f"Unexpected offline SDK request: {request.url.path}")
@@ -231,13 +247,6 @@ class TestLangfuseExperiment(unittest.TestCase):
                               base_url="https://offline.invalid", tracer_provider=TracerProvider(),
                               span_exporter=exporter, httpx_client=http, environment="test")
             try:
-                dataset = DatasetClient(
-                    dataset=Dataset(id="dataset", name=name, metadata=meta, project_id="project",
-                                    created_at=stamp, updated_at=stamp),
-                    items=[DatasetItem(**entry, status="ACTIVE", dataset_id="dataset", dataset_name=name,
-                                       created_at=stamp, updated_at=stamp, media_references=[]) for entry in entries],
-                    langfuse_client=client, version=stamp,
-                )
                 score = {"metrics": {"tp": 1, "fp": 0, "fn": 0, "precision": 1.0, "recall": 1.0, "f1": 1.0},
                          "negative_trigger_rate": 0.0, "negative_hits": [], "negative_total": 10}
                 row = {"key": item.key, "task_type": None, "score": score, "status": "scored", "report_path": "item.json"}
@@ -246,26 +255,61 @@ class TestLangfuseExperiment(unittest.TestCase):
                     "production_model": "mock", "judge_model": "mock",
                     "judge_prompts": {"relation": "test"},
                 }}
-                with patch.object(client, "get_dataset", return_value=dataset), patch(
-                    "evals.runner.run_item", new=AsyncMock(return_value=row),
-                ):
-                    results, experiment = run_remote(client, "relation", [item], Path("."), CONFIG, report)
+                with patch("evals.runner.run_item", new=AsyncMock(return_value=row)) as execute_item:
+                    results, experiment = run_remote(
+                        client, "relation", [other, item], Path("."), CONFIG, report, dataset_version=stamp,
+                    )
+                    execute_item.assert_awaited_once_with(item, Path("."), CONFIG)
+                with patch("evals.runner.run_item", new=AsyncMock()) as execute_item:
+                    with self.assertRaisesRegex(ValueError, "matching frozen checkout"):
+                        run_remote(client, "relation", [other], Path("."), CONFIG, report, dataset_version=stamp)
+                    execute_item.assert_not_awaited()
                 self.assertEqual(results, [row])
+                self.assertEqual(experiment["dataset_version"], stamp.isoformat())
                 self.assertIn(item.key, experiment["trace_ids"])
-                self.assertTrue(exporter.get_finished_spans())
+                versions = [span.attributes["langfuse.experiment.item.version"] for span in exporter.get_finished_spans()
+                            if "langfuse.experiment.item.version" in span.attributes]
+                self.assertEqual({datetime.fromisoformat(value) for value in versions}, {stamp})
                 self.assertTrue(any(path.endswith("/scores") for path in requests))
             finally:
                 client.shutdown()
 
-    def test_existing_remote_dataset_drift_is_rejected_without_upsert(self):
-        from .langfuse_eval import dataset_definition, ensure_dataset
+    def test_sync_upserts_using_stable_ids_and_skips_identical_items(self):
+        from langfuse.api.core.api_error import ApiError
+
+        from .langfuse_eval import DATASET_NAMES, ensure_dataset
 
         item = Item("extraction", load_frozen_case(EVALS / "case_b"))
-        _, meta, definitions = dataset_definition("extraction", [item])
-        dataset = SimpleNamespace(metadata=meta, items=[
-            SimpleNamespace(**definitions[0], status="ACTIVE"),
-        ])
-        dataset.items[0].input = {}
-        client = SimpleNamespace(get_dataset=lambda _: dataset)
-        with self.assertRaisesRegex(ValueError, "differs"):
+        changed = Item("extraction", replace(item.frozen, fingerprint="new"))
+        name = DATASET_NAMES["extraction"]
+        datasets = {}
+        rows = {}
+        writes = []
+
+        def get_dataset(name):
+            if name not in datasets:
+                raise ApiError(status_code=404)
+            return SimpleNamespace(metadata=datasets[name], items=list(rows.values()))
+
+        def create_dataset(*, name, metadata, **_):
+            datasets[name] = metadata
+
+        def create_dataset_item(*, dataset_name, id, **definition):
+            self.assertEqual(dataset_name, name)
+            writes.append(id)
+            rows[id] = SimpleNamespace(id=id, **definition)
+
+        client = SimpleNamespace(get_dataset=get_dataset, create_dataset=create_dataset,
+                                 create_dataset_item=create_dataset_item)
+        ensure_dataset(client, "extraction", [item])
+        ensure_dataset(client, "extraction", [item])
+        self.assertEqual(len(writes), 1)
+        ensure_dataset(client, "extraction", [changed])
+        self.assertEqual(writes, [writes[0], writes[0]])
+        self.assertEqual(list(datasets), [name])
+        self.assertEqual(rows[writes[0]].input["case_sha256"], "new")
+
+        rows["unmanaged"] = SimpleNamespace(id="unmanaged", input={}, expected_output={}, metadata={}, status="ACTIVE")
+        with self.assertRaisesRegex(ValueError, "Unexpected items"):
             ensure_dataset(client, "extraction", [item])
+        self.assertEqual(len(writes), 2)

@@ -1,6 +1,7 @@
 """Versioned Langfuse Datasets and native Experiments for the evaluation CLI."""
 
 from importlib.metadata import version
+from uuid import NAMESPACE_URL, uuid5
 
 from langfuse import Evaluation
 from langfuse.api.core.api_error import ApiError
@@ -8,7 +9,13 @@ from langfuse.api.core.api_error import ApiError
 from app import observability
 
 from .evaluators import investigation_checks
-from .execution import canonical_hash
+
+
+DATASET_NAMES = {
+    "extraction": "LogicWeaver InfoUnit Extraction",
+    "relation": "LogicWeaver Relation Extraction",
+    "investigation": "LogicWeaver Investigation Agent",
+}
 
 
 def configured_client():
@@ -19,10 +26,7 @@ def configured_client():
 
 
 def dataset_definition(stage, items):
-    basis = canonical_hash([[item.key, item.frozen.fingerprint] for item in items])
-    name = f"logicweaver/eval/{stage}/{basis[:16]}"
-    metadata = {"capability": stage, "snapshot_sha256": basis, "evaluation_contract": "frozen-v1"}
-    definitions = []
+    definitions = {}
     for item in items:
         case = item.frozen
         data = {"item_key": item.key, "case_id": case.manifest.case_id, "case_sha256": case.fingerprint,
@@ -42,28 +46,20 @@ def dataset_definition(stage, items):
             ]
             labels["task_type"] = task.metadata.task_type
             expected = {"checks": investigation_checks(task)}
-        definitions.append({"id": f"logicweaver-{canonical_hash([name, item.key])}", "input": data,
-                            "expected_output": expected, "metadata": labels})
-    return name, metadata, definitions
+        item_id = str(uuid5(NAMESPACE_URL, f"urn:logicweaver:eval:{stage}:{item.key}"))
+        definitions[item_id] = {"input": data, "expected_output": expected, "metadata": labels, "status": "ACTIVE"}
+    return definitions
+
+
+def remote_items(dataset):
+    return {item.id: {field: getattr(item, field) for field in ("input", "expected_output", "metadata", "status")}
+            for item in dataset.items}
 
 
 def ensure_dataset(client, stage, items):
-    name, metadata, definitions = dataset_definition(stage, items)
-    expected = {item["id"]: item for item in definitions}
-
-    def check(dataset):
-        if dataset.metadata != metadata:
-            raise ValueError(f"Langfuse dataset metadata differs: {name}")
-        actual = {item.id: item for item in dataset.items}
-        if len(actual) != len(dataset.items) or actual.keys() - expected.keys():
-            raise ValueError(f"Unexpected items in Langfuse dataset: {name}")
-        for item_id, row in actual.items():
-            definition = expected[item_id]
-            if row.status != "ACTIVE" or any(getattr(row, field) != definition[field]
-                                             for field in ("input", "expected_output", "metadata")):
-                raise ValueError(f"Langfuse dataset item differs: {item_id}")
-        return actual
-
+    name = DATASET_NAMES[stage]
+    metadata = {"capability": stage}
+    expected = dataset_definition(stage, items)
     try:
         dataset = client.get_dataset(name)
     except ApiError as exc:
@@ -71,15 +67,18 @@ def ensure_dataset(client, stage, items):
             raise
         client.create_dataset(name=name, description=f"Frozen LogicWeaver {stage} evaluation", metadata=metadata)
         dataset = client.get_dataset(name)
-    actual = check(dataset)
-    missing = expected.keys() - actual.keys()
-    if missing:
-        for definition in definitions:
-            if definition["id"] in missing:
-                client.create_dataset_item(dataset_name=name, **definition)
+    if dataset.metadata != metadata:
+        raise ValueError(f"Langfuse dataset metadata differs: {name}")
+    actual = remote_items(dataset)
+    if actual.keys() - expected.keys():
+        raise ValueError(f"Unexpected items in Langfuse dataset: {name}")
+    if actual != expected:
+        for item_id, definition in expected.items():
+            if actual.get(item_id) != definition:
+                client.create_dataset_item(dataset_name=name, id=item_id, **definition)
         dataset = client.get_dataset(name)
-        if check(dataset).keys() != expected.keys():
-            raise ValueError(f"Langfuse dataset is incomplete after synchronization: {name}")
+        if remote_items(dataset) != expected:
+            raise ValueError(f"Langfuse dataset differs after synchronization: {name}")
     return dataset
 
 
@@ -104,10 +103,21 @@ def item_scores(stage, report):
     return numeric_scores(stage, result)
 
 
-def run_remote(client, stage, items, directory, config, run_report):
+def run_remote(client, stage, items, directory, config, run_report, *, dataset_version=None):
     from .runner import run_item, summarize
 
-    dataset = ensure_dataset(client, stage, items)
+    if dataset_version is None:
+        dataset = ensure_dataset(client, stage, items)
+    else:
+        name = DATASET_NAMES[stage]
+        dataset = client.get_dataset(name, version=dataset_version)
+        expected = dataset_definition(stage, items)
+        if not dataset.items or any(expected.get(item_id) != entry or entry["status"] != "ACTIVE"
+                                    for item_id, entry in remote_items(dataset).items()):
+            raise ValueError(f"Historical Langfuse dataset {name} at {dataset_version.isoformat()} does not match "
+                             "the local frozen inputs. Use the matching frozen checkout.")
+        keys = {item.input["item_key"] for item in dataset.items}
+        items = [item for item in items if item.key in keys]
     lookup = {item.key: item for item in items}
     reports = {}
 
@@ -153,6 +163,7 @@ def run_remote(client, stage, items, directory, config, run_report):
         raise ValueError("Native experiment returned incomplete item or trace results. Inspect local item reports.")
     return [reports[item.key] for item in items], {
         "status": "submitted", "dataset": dataset.name, "dataset_id": dataset.id,
+        "dataset_version": dataset.version.isoformat() if dataset.version is not None else None,
         "experiment_id": experiment.experiment_id, "experiment_url": experiment.experiment_url,
         "trace_ids": traces,
     }
