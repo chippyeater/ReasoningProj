@@ -281,12 +281,12 @@ class TestLangfuseExperiment(unittest.TestCase):
                 }}
                 with patch("evals.runner.run_item", new=AsyncMock(return_value=row)) as execute_item:
                     results, experiment = run_remote(
-                        client, "relation", [other, item], Path("."), CONFIG, report, dataset_version=stamp,
+                        client, "relation", [item], Path("."), CONFIG, report, dataset_version=stamp,
                     )
                     execute_item.assert_awaited_once_with(item, Path("."), CONFIG)
                 with patch("evals.runner.run_item", new=AsyncMock()) as execute_item:
                     with self.assertRaisesRegex(ValueError, "matching frozen checkout"):
-                        run_remote(client, "relation", [other], Path("."), CONFIG, report, dataset_version=stamp)
+                        run_remote(client, "relation", [other, item], Path("."), CONFIG, report, dataset_version=stamp)
                     execute_item.assert_not_awaited()
                 self.assertEqual(results, [row])
                 self.assertEqual(experiment["dataset_version"], stamp.isoformat())

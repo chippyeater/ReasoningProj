@@ -114,12 +114,10 @@ def run_remote(client, stage, items, directory, config, run_report, *, dataset_v
         name = DATASET_NAMES[stage]
         dataset = client.get_dataset(name, version=dataset_version)
         expected = dataset_definition(stage, items)
-        if not dataset.items or any(expected.get(item_id) != entry or entry["status"] != "ACTIVE"
-                                    for item_id, entry in remote_items(dataset).items()):
+        actual = remote_items(dataset)
+        if len(dataset.items) != len(expected) or actual != expected:
             raise ValueError(f"Historical Langfuse dataset {name} at {dataset_version.isoformat()} does not match "
-                             "the local frozen inputs. Use the matching frozen checkout.")
-        keys = {item.input["item_key"] for item in dataset.items}
-        items = [item for item in items if item.key in keys]
+                             "the complete local frozen inputs. Use the matching frozen checkout.")
     lookup = {item.key: item for item in items}
     reports = {}
 
