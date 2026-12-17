@@ -77,13 +77,17 @@ class TestScoring(unittest.TestCase):
                         {"gold_id": unseen.id, "verdict": "fail", "reason": "not visible"}],
         )
         grade = score_relations([reversed_edge, wrong], [gold, unseen], [negative], judgment)
-        self.assertEqual([grade["metrics"][k] for k in ("tp", "fp", "fn")], [1, 1, 0])
+        self.assertEqual([grade["metrics"][k] for k in ("tp", "fp", "fn")], [1, 1, 1])
+        self.assertEqual(grade["gold_total"], 2)
+        self.assertEqual(grade["human_review"][0]["gold_id"], unseen.id)
+        self.assertEqual(grade["human_review"][0]["kind"], "gold_visibility")
         self.assertEqual(grade["negative_trigger_rate"], 1)
         unseen_grade = score_relations([], [unseen], [], RelationJudgment(
             decisions=[], gold_scope=[{"gold_id": unseen.id, "verdict": "fail", "reason": "not visible"}],
         ))
-        self.assertIsNone(unseen_grade["metrics"])
-        self.assertEqual(unseen_grade["missing_gold_ids"], [])
+        self.assertEqual(unseen_grade["metrics"]["fn"], 1)
+        self.assertEqual(unseen_grade["missing_gold_ids"], [unseen.id])
+        self.assertNotIn("micro", summarize("relation", [{"score": grade, "status": "needs_review"}]))
 
     def test_investigation_pass_is_independent_of_rubric_and_requires_real_finish(self):
         checks = investigation_checks(self.case.tasks[0])
