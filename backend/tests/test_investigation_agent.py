@@ -26,6 +26,13 @@ def final(text):
     return llm_client.ToolReply(text, {"model": "mock-model", "choices": [{"finish_reason": "stop", "message": message}]}, message)
 
 
+def batch(*replies):
+    reply = replies[0]
+    message = {**reply.message, "tool_calls": [call for part in replies for call in part.message["tool_calls"]]}
+    return llm_client.ToolReply(reply.content, {**reply.response,
+        "choices": [{"finish_reason": "tool_calls", "message": message}]}, message)
+
+
 def finish(goal, *, status="evidence_insufficient", statement=None,
            questions=(), call_id="finish", answer=None, basis="case_material"):
     text = statement or "材料中存在相关陈述，其真实性仍需核实。"
@@ -127,32 +134,49 @@ class TestInvestigationAgent(unittest.TestCase):
         self.assertEqual(json.loads(calls[1]["messages"][1]["content"])["previous_tool_result"]["recovery"]["code"], "initial_information_required")
         self.assertEqual(result["completion_status"], "completed")
 
-    def test_parallel_tool_batch_is_rejected_and_recovered_once_inside_model_budget(self):
-        rejected = llm_client.LLMFailure("llm_parallel_tool_calls", "Multiple tools", response={
-            "usage": {"total_tokens": 25},
-        })
-        result, calls = self.run_script("什么时候入住", [rejected,
-            tool("get_evidence", {"info_unit_id": "U026"}, "read"),
-            finish("什么时候入住", status="completed")])
-        recover = json.loads(calls[1]["messages"][1]["content"])["previous_tool_result"]["recovery"]
-        self.assertIn("均未执行", recover["recovery_hint"])
-        self.assertIn("只允许调用一个工具", recover["recovery_hint"])
-        self.assertEqual(result["model_call_count"], 3)
+    def test_read_batch_returns_both_results_before_next_reasoning_turn(self):
+        result, calls = self.run_script("核对", [batch(
+            tool("get_evidence", {"info_unit_id": "U026"}, "first"),
+            tool("get_evidence", {"info_unit_id": "U029"}, "second")),
+            finish("核对")])
+        state = json.loads(calls[1]["messages"][1]["content"])
+        results = state["previous_tool_result"]["results"]
+        self.assertEqual([row["tool_call_id"] for row in results], ["first", "second"])
+        self.assertEqual([row["effect_status"] for row in results], ["read", "read"])
+        self.assertEqual({row["info_unit_id"] for row in state["materials"]["source_refs"]["items"]}, {"U026", "U029"})
+        self.assertEqual(result["model_call_count"], 2)
+        self.assertEqual(result["tool_budget_used"]["read"], 2)
+        self.assertEqual([row["model_step"] for row in self.audits()[0]["tool_calls"]], [1, 1, 2])
+
+    def test_invalid_batches_run_no_tools_and_return_actionable_recovery(self):
+        def read(call_id="read"):
+            return tool("get_evidence", {"info_unit_id": "U026"}, call_id)
+
+        bad_args = tool("search_info_units", {"bad_key": True}, "bad")
+        result, calls = self.run_script("核对", [
+            batch(read(), finish("核对")),
+            batch(read(), tool("propose_hypothesis", {}, "proposal")),
+            batch(read(), read()),
+            batch(read(), bad_args),
+            read(), finish("核对"),
+        ])
+        for turn, reason in enumerate(("finish_investigation", "propose_hypothesis", "唯一 ID", "参数无效"), 1):
+            recover = json.loads(calls[turn]["messages"][1]["content"])["previous_tool_result"]["recovery"]
+            self.assertEqual(recover["code"], "invalid_tool_batch")
+            self.assertIn("均未执行", recover["recovery_hint"])
+            self.assertIn(reason, recover["recovery_hint"])
         self.assertEqual(result["tool_attempt_count"], 2)
-        self.assertEqual(self.audits()[0]["model_calls"][0]["raw_response"], rejected.response)
+        self.assertEqual([row["model_step"] for row in self.audits()[0]["tool_calls"]], [5, 6])
 
-    def test_second_parallel_tool_batch_fails_without_running_any_tools(self):
-        attempts = []
-
-        def respond(call, index):
-            attempts.append(index)
-            return llm_client.LLMFailure("llm_parallel_tool_calls", "Multiple tools", response={})
-
-        with self.assertRaises(llm_client.LLMFailure) as caught:
-            self.run_script("核对损失", respond)
-        self.assertEqual(caught.exception.code, "llm_parallel_tool_calls")
-        self.assertEqual(attempts, [1, 2])
-        self.assertEqual(self.audits()[0]["tool_calls"], [])
+    def test_no_progress_closure_returns_explicit_failure_for_remaining_batch_members(self):
+        reads = [tool("search_info_units", {"query": f"不存在的凭证{i}"}, str(i)) for i in range(4)]
+        result, calls = self.run_script("核对", [batch(*reads), finish("核对")])
+        previous = json.loads(calls[1]["messages"][1]["content"])["previous_tool_result"]
+        self.assertEqual([row["execution_status"] for row in previous["results"]], ["succeeded"] * 3 + ["failed"])
+        self.assertEqual(previous["results"][-1]["recovery"]["code"], "no_progress_limit")
+        self.assertEqual(previous["recovery"]["constraints"]["allowed_tools"], ["finish_investigation"])
+        self.assertEqual(result["tool_budget_used"]["read"], 3)
+        self.assertEqual(result["tool_attempt_count"], 4)
 
     def test_work_memory_retains_earlier_material_without_duplicate_messages(self):
         result, calls = self.run_script("比较双方陈述", [tool("get_relations", {"info_unit_ids": ["U029"], "relation_types": ["contradict"]}),
@@ -220,11 +244,17 @@ class TestInvestigationAgent(unittest.TestCase):
     def test_budget_exhaustion_leaves_only_finish_available(self):
         case = self.case.model_copy(deep=True)
         case.info_units = [case.info_units[0].model_copy(update={"id": f"budget-{i}",
-            "title": f"预算材料{i}", "content": "独立信息", "source_refs": []}) for i in range(8)]
+            "title": f"budgetfixture{i}", "content": "独立信息", "source_refs": []}) for i in range(8)]
         case.relations = []
-        reads = [tool("search_info_units", {"query": f"预算材料{i}"}, str(i)) for i in range(8)]
-        result, calls = self.run_script("核对", [*reads, finish("核对", status="budget_exhausted")], case=case)
+        reads = [tool("search_info_units", {"query": f"budgetfixture{i}"}, str(i)) for i in range(8)]
+        extra = tool("search_info_units", {"query": "其他"}, "extra")
+        result, calls = self.run_script("核对", [batch(*reads[:7]), batch(reads[7], extra),
+            reads[7], finish("核对", status="budget_exhausted")], case=case)
         self.assertEqual(result["completion_status"], "budget_exhausted")
+        self.assertEqual(result["tool_budget_used"]["read"], 8)
+        self.assertEqual(result["tool_attempt_count"], 9)
+        recovery = json.loads(calls[2]["messages"][1]["content"])["previous_tool_result"]["recovery"]
+        self.assertIn("剩余调查工具预算为 1 次", recovery["recovery_hint"])
         self.assertEqual({d["function"]["name"] for d in calls[-1]["definitions"]}, {
             "finish_investigation"})
 

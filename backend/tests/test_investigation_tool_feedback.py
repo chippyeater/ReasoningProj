@@ -357,13 +357,23 @@ class TestInvestigationToolFeedback(unittest.TestCase):
         self.assertLessEqual(len(json.dumps(view, ensure_ascii=False)), 9000)
         self.assertEqual(len(self.audits()[0]["knowledge_state"]["source_refs"]), 1)
 
-    def test_ambiguous_native_protocol_is_terminal_without_forcing_another_model_turn(self):
-        malformed = f.tool("search_info_units", {"query": "月租"})
-        malformed.message["tool_calls"].append(deepcopy(malformed.message["tool_calls"][0]))
+    def test_oversized_read_batch_keeps_every_call_outcome_and_full_audit_results(self):
+        initial = {"goal": "检查反馈裁剪"}
+        knowledge = state.KnowledgeState(initial)
+        results = [state.previous_tool_result("get_evidence", str(index), '{}',
+            tools._result([{"source_ref": {"quote": "甲" * 8000}}]), {}) for index in range(4)]
+        knowledge.previous_tool_result = {"results": results, "recovery": None}
+        view = state.model_context(initial, knowledge)["previous_tool_result"]["results"]
+        self.assertEqual([row["tool_call_id"] for row in view], ["0", "1", "2", "3"])
+        self.assertTrue(any(row["result"].get("omitted_item_count") for row in view))
+        self.assertTrue(all(len(row["result"]["items"]) == 1 for row in knowledge.previous_tool_result["results"]))
+
+    def test_reused_single_call_id_remains_terminal(self):
         with self.assertRaises(AppError) as caught:
-            self.run_script("检查协议", [malformed])
+            self.run_script("检查协议", [f.tool("search_info_units", {"query": "月租"}),
+                f.tool("search_info_units", {"query": "押金"})])
         self.assertEqual(caught.exception.code, "investigation_protocol_invalid")
         audit = self.audits()[0]
-        self.assertEqual(len(audit["model_calls"]), 1)
-        self.assertEqual(audit["tool_calls"], [])
+        self.assertEqual(len(audit["model_calls"]), 2)
+        self.assertEqual(len(audit["tool_calls"]), 1)
         self.assertEqual(audit["status"], "failed")

@@ -218,6 +218,18 @@ def model_context(initial, knowledge):
     while len(json.dumps(result, ensure_ascii=False)) > MAX_CONTEXT_CHARS and any(s["items"] for s in sections):
         target = max((s for s in sections if s["items"]), key=lambda s:len(json.dumps(s, ensure_ascii=False)))
         target["items"].pop()
+    batch = (result["previous_tool_result"] or {}).get("results", [])
+    if batch and len(json.dumps(result, ensure_ascii=False)) > MAX_CONTEXT_CHARS:
+        # Keep each call's outcome and recovery visible. The full batch remains in the audit.
+        for call in batch:
+            call.pop("raw_arguments", None)  # The parsed arguments are still present.
+        while len(json.dumps(result, ensure_ascii=False)) > MAX_CONTEXT_CHARS:
+            responses = [call["result"] for call in batch if call["result"].get("items")]
+            if not responses:
+                break
+            target = max(responses, key=lambda response: len(json.dumps(response["items"], ensure_ascii=False)))
+            target["items"].pop()
+            target["omitted_item_count"] = target.get("omitted_item_count", 0) + 1
     if len(json.dumps(result, ensure_ascii=False)) > MAX_CONTEXT_CHARS:
         raise AppError("investigation_context_limit", "Required task, previous tool result and proposal context exceeds the context budget")
     return result

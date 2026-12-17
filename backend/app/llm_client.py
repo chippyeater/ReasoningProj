@@ -220,7 +220,7 @@ async def call_tools(config: LLMConfig, messages: list[dict], tools: list[dict],
                      schema: dict | None = None, *, tool_choice: str = "auto") -> ToolReply:
     """One native tool turn, sharing authentication/transport with structured calls.
 
-    Exactly one function call or final text; no retries/fallback.
+    DeepSeek may return multiple function calls in one turn; other providers remain single-call.
     The optional schema is for callers that still require structured content.
     Argument and final-content validation belong to the case-bound runtime.
     """
@@ -242,23 +242,25 @@ async def call_tools(config: LLMConfig, messages: list[dict], tools: list[dict],
         calls = message.get("tool_calls")
         content = message.get("content")
         if finish == "tool_calls":
-            if config.provider == "deepseek" and tool_choice != "none" and isinstance(calls, list) and len(calls) > 1:
-                raise LLMFailure("llm_parallel_tool_calls", "Provider returned multiple tool calls", response=body)
-            if tool_choice == "none" or not isinstance(calls, list) or len(calls) != 1:
+            if tool_choice == "none" or not isinstance(calls, list) or not calls:
+                raise ValueError("Expected a permitted function call")
+            if len(calls) > 1 and config.provider != "deepseek":
                 raise ValueError("Expected one permitted function call")
-            call = calls[0]
-            if (not isinstance(call, dict) or call.get("type") != "function"
-                    or not isinstance(call.get("id"), str) or not call["id"].strip()
-                    or not isinstance(call.get("function"), dict)):
-                raise ValueError("Invalid function call")
-            function = call["function"]
-            if (not isinstance(function.get("name"), str) or not function["name"].strip()
-                    or not isinstance(function.get("arguments"), str)
-                    or content is not None and not isinstance(content, str)):
-                raise ValueError("Invalid function arguments envelope")
-            normalized = {"role": "assistant", "content": content, "tool_calls": [{
-                "id": call["id"], "type": "function", "function": {
-                    "name": function["name"], "arguments": function["arguments"]}}]}
+            if content is not None and not isinstance(content, str):
+                raise ValueError("Invalid assistant content")
+            normalized_calls = []
+            for index, call in enumerate(calls, 1):
+                function = call.get("function") if isinstance(call, dict) else None
+                if (not isinstance(function, dict) or call.get("type") != "function"
+                        or not isinstance(call.get("id"), str) or not call["id"].strip()
+                        or not isinstance(function.get("name"), str) or not function["name"].strip()
+                        or not isinstance(function.get("arguments"), str)):
+                    if len(calls) > 1:
+                        raise LLMFailure("invalid_tool_batch", f"第 {index} 个工具调用的 ID、名称或参数格式无效。", response=body)
+                    raise ValueError("Invalid function call")
+                normalized_calls.append({"id": call["id"], "type": "function", "function": {
+                    "name": function["name"], "arguments": function["arguments"]}})
+            normalized = {"role": "assistant", "content": content, "tool_calls": normalized_calls}
         else:
             if calls or not isinstance(content, str) or not content.strip():
                 raise ValueError("Missing final content")

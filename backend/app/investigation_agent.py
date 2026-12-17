@@ -203,6 +203,26 @@ def _arguments(name: str, raw: str) -> dict:
     return args
 
 
+def _read_batch_arguments(calls, available_names, used_ids, remaining):
+    if len(calls) > remaining:
+        raise AppError("invalid_tool_batch", f"请求了 {len(calls)} 个调用，剩余调查工具预算为 {remaining} 次。请缩小批次，或单独调用 Finish。")
+    ids = set(used_ids)
+    arguments = []
+    for call in calls:
+        name, call_id = call["function"]["name"], call["id"]
+        if name not in READ_TOOLS or name not in available_names:
+            raise AppError("invalid_tool_batch", f"{name} 不能加入本轮只读批次。请仅批量调用当前可用的只读工具，提案和 Finish 须单独调用。")
+        if call_id in ids:
+            raise AppError("invalid_tool_batch", f"工具调用 ID {call_id} 已使用。请为所有调用提供唯一 ID。")
+        ids.add(call_id)
+        try:
+            arguments.append(_arguments(name, call["function"]["arguments"]))
+        except AppError as exc:
+            raise AppError("invalid_tool_batch", f"{name}（{call_id}）参数无效。{exc}。请按工具 Schema 修正。",
+                details=exc.details) from exc
+    return arguments
+
+
 def _fingerprint(name: str, args: dict, *, visible_info_unit_ids=frozenset()) -> str:
     normalized = deepcopy(args)
     if name == "search_info_units" and isinstance(args.get("query"), str):
@@ -499,8 +519,8 @@ def _tool_recovery(response, name, args=None, case=None):
             step.update(tool=name, instruction="Use a real Hypothesis ID from the current Issue, or a Hypothesis Proposal ID successfully returned in this run in the appropriate dependency field, then resubmit.")
         elif code == "duplicate_query":
             step.update(instruction="Reuse existing results; do not repeat the identical call. Correct failed parameters only after obtaining new relevant material, or finish with the limitation.")
-        elif code == "llm_parallel_tool_calls":
-            step.update(instruction=item["message"])
+        elif code == "invalid_tool_batch":
+            step.update(instruction=error["message"])
         elif code in {"tool_budget_exhausted", "no_progress_limit", "finish_required"}:
             step.update(tool="finish_investigation", instruction="Stop further investigation. Call finish_investigation using only obtained material and state the limitation in answer/open_questions. Use budget_exhausted only when the shared eight non-Finish attempts are spent.")
         elif code == "investigation_tool_failed":
@@ -512,7 +532,7 @@ def _tool_recovery(response, name, args=None, case=None):
         item["fix"] = step["instruction"]
         item["next_action"] = step
     codes = {item["code"] for item in details["errors"]}
-    if error["code"] == "llm_parallel_tool_calls":
+    if error["code"] == "invalid_tool_batch":
         hint = error["message"]
     elif "initial_information_required" in codes:
         hint = "Read relevant case material with the read tools; Reasoning references alone do not provide material content."
@@ -679,7 +699,6 @@ async def run_investigation(case: CaseData, goal: str,
     attempts = executed = no_progress = 0
     stop_reason, answer_basis = None, None
     finish_required = False
-    parallel_recovery_used = False
     completion = "evidence_insufficient"
     workspace_commit = {"status": "pending", "changes": []}
     finish_status, run_status = "pending", "running"
@@ -773,12 +792,20 @@ async def run_investigation(case: CaseData, goal: str,
                              (d["function"]["name"] not in actions.PROPOSAL_TOOLS or len(proposals) < 6))]
             if investigation_closed() and knowledge.previous_tool_result is not None:
                 previous = knowledge.previous_tool_result
+                for result in previous.get("results", []):
+                    if result["recovery"] is not None:
+                        _finish_only_recovery(result["recovery"], closure_code())
                 if previous["recovery"] is None:
                     closure = tools._failure(AppError(closure_code(), _closure_message(closure_code())))
                     _tool_recovery(closure, "finish_investigation")
                     previous["recovery"] = tool_feedback("finish_investigation", {}, closure)
                 _finish_only_recovery(previous["recovery"], closure_code())
             state = model_context(initial_input, knowledge)
+            available_names = {d["function"]["name"] for d in available}
+            remaining = MAX_NON_FINISH_TOOL_CALLS - used["read"] - used["proposal"]
+            if config.provider == "deepseek":
+                state["tool_call_policy"] = {"batchable_tools": sorted(available_names & READ_TOOLS.keys()),
+                    "max_batch_calls": 0 if investigation_closed() else remaining, "other_tools_must_be_called_alone": True}
             visible_units = frozenset(row["id"] for row in state["materials"]["info_units"]["items"])
             system_content = prompt.content
             if investigation_closed():
@@ -797,121 +824,135 @@ async def run_investigation(case: CaseData, goal: str,
                     model_parameters={"max_completion_tokens": config.max_completion_tokens}, metadata=call_metadata) as generation:
                 try:
                     reply = await llm_client.call_tools(config, request_messages, available, tool_choice=choice)
-                except llm_client.LLMFailure as exc:
-                    if exc.code != "llm_parallel_tool_calls":
+                    generation.record_reply(reply)
+                    call_audit.update(raw_response=reply.response, message=deepcopy(reply.message))
+                    calls = reply.message.get("tool_calls") or []
+                    is_batch = len(calls) > 1
+                    parsed = _read_batch_arguments(calls, available_names, call_ids, remaining) if is_batch else [None]
+                except AppError as exc:
+                    if exc.code != "invalid_tool_batch":
                         raise
-                    call_audit.update(raw_response=exc.response, error=trace.error_payload(exc))
-                    generation.record_reply(llm_client.LLMReply("", exc.response))
-                    generation.update(level="ERROR", status_message=str(exc))
-                    if parallel_recovery_used or len(audit["model_calls"]) >= MAX_MODEL_CALLS:
-                        raise
-                    parallel_recovery_used = True
+                    if isinstance(exc, llm_client.LLMFailure):
+                        call_audit["raw_response"] = exc.response
+                        generation.record_reply(llm_client.LLMReply("", exc.response))
+                    call_audit["error"] = trace.error_payload(exc)
                     await check_cancellation()
-                    rejected = tools._failure(AppError(exc.code, "当前运行环境暂不支持并行工具调用。"
-                        "上一批请求中的工具均未执行。下一轮只允许调用一个工具。"))
+                    rejected = tools._failure(AppError(exc.code, "上一批工具均未执行。" + str(exc)))
+                    rejected["error"]["validation_details"] = exc.details
                     _tool_recovery(rejected, None)
                     prior = previous_tool_result(None, None, "", rejected, {})
                     knowledge.previous_tool_result = prior
                     call_audit["recovery"] = deepcopy(prior["recovery"])
+                    generation.update(level="ERROR", status_message=rejected["error"]["message"],
+                        metadata={"recovery": prior["recovery"]})
                     persist()
                     continue
-                generation.record_reply(reply)
             await check_cancellation()
-            call_audit.update(raw_response=reply.response, message=deepcopy(reply.message))
-            calls = reply.message.get("tool_calls")
             if not calls:
                 finish_required = True
                 persist()
                 continue
-            if not isinstance(calls, list) or len(calls) != 1:
-                raise AppError("investigation_protocol_invalid", "Exactly one native tool call is allowed per turn")
-            call = calls[0]
-            if call["id"] in call_ids:
-                raise AppError("investigation_protocol_invalid", "Tool call IDs must be unique within a run")
-            call_ids.add(call["id"])
-            name, raw = call["function"]["name"], call["function"]["arguments"]
-            category = bucket(name)
-            attempts += 1
-            permitted = category == "finish" or category in {"read", "proposal"} and not investigation_closed()
-            if category == "finish" or category in {"read", "proposal"} and not non_finish_exhausted():
-                used[category] += 1
-            tool_audit = {"call_id": call["id"], "name": name, "raw_arguments": raw, "executed": False}
-            audit["tool_calls"].append(tool_audit)
-            args, finished, fingerprint = {}, None, None
-            signature = (frozenset(seen["units"]), frozenset(seen["relations"]), frozenset(seen["evidence"]),
-                tuple(p.proposal_id for p in proposals), json.dumps(knowledge.acquisition(), sort_keys=True))
-            with trace.observation("Investigation Agent · tool call", as_type="tool", input={"name": name, "arguments": raw},
-                    metadata={"tool_name": name if category else "unsupported_tool", "attempt": attempts}) as tool_span:
-                try:
-                    args = _arguments(name, raw)
-                    fingerprint = _fingerprint(name, args, visible_info_unit_ids=visible_units)
-                    tool_audit["arguments"] = deepcopy(args)
-                    if name == "search_info_units":
-                        tool_audit["excluded_info_unit_ids"] = sorted(visible_units)
-                    if not permitted:
-                        raise AppError(closure_code(), _closure_message(closure_code()))
-                    prior = fingerprints.get(fingerprint)
-                    if (prior and prior["successful"] and name in READ_TOOLS
-                            and (name != "search_evidence_gaps" or prior["state"][3] == signature[3])):
-                        response = {**deepcopy(prior["result"]), "cached": True}
-                    else:
-                        if prior and name not in actions.PROPOSAL_TOOLS and prior["state"] == signature:
-                            raise AppError("duplicate_query", "Equivalent call was already attempted in this working state")
-                        tool_audit["executed"] = True
-                        executed += 1
-                        if name in READ_TOOLS:
-                            internal = {"exclude_info_unit_ids": visible_units} if name == "search_info_units" else {}
-                            if name == "search_evidence_gaps":
-                                internal = {"reasoning": working.reasoning}
-                            response = getattr(tools, name)(bound_case, **args, **internal)
-                            if response["status"] not in {"error", "invalid_request"}:
-                                _remember(name, response, seen)
-                        elif name in actions.PROPOSAL_TOOLS:
-                            draft = list(proposals)
-                            candidate = copy(working)
-                            action_args = deepcopy(args)
-                            if name == "propose_evidence_gap":
-                                action_args.update(action_args.pop("hypothesis_targets"))
-                            response = actions.PROPOSAL_TOOLS[name](bound_case, seen, candidate, draft, **action_args)
-                            working.current = candidate.current
-                            proposals = draft
+            batch_results = []
+            for call, parsed_args in zip(calls, parsed, strict=True):
+                await check_cancellation()
+                before_call = model_context(initial_input, knowledge) if batch_results else state
+                if call["id"] in call_ids:
+                    raise AppError("investigation_protocol_invalid", "Tool call IDs must be unique within a run")
+                call_ids.add(call["id"])
+                name, raw = call["function"]["name"], call["function"]["arguments"]
+                category = bucket(name)
+                permitted = category == "finish" or category in {"read", "proposal"} and not investigation_closed()
+                admitted = permitted or not is_batch
+                if admitted:
+                    attempts += 1
+                    if category == "finish" or category in {"read", "proposal"} and not non_finish_exhausted():
+                        used[category] += 1
+                tool_audit = {"call_id": call["id"], "name": name, "raw_arguments": raw, "executed": False,
+                              "model_step": call_audit["step"]}
+                audit["tool_calls"].append(tool_audit)
+                args, finished, fingerprint = {}, None, None
+                signature = (frozenset(seen["units"]), frozenset(seen["relations"]), frozenset(seen["evidence"]),
+                    tuple(p.proposal_id for p in proposals), json.dumps(knowledge.acquisition(), sort_keys=True))
+                with trace.observation("Investigation Agent · tool call", as_type="tool", input={"name": name, "arguments": raw},
+                        metadata={"tool_name": name if category else "unsupported_tool", "attempt": attempts if admitted else None,
+                                  "call_id": call["id"], "model_step": call_audit["step"]}) as tool_span:
+                    try:
+                        if is_batch and not permitted:
+                            raise AppError(closure_code(), _closure_message(closure_code()))
+                        args = parsed_args if parsed_args is not None else _arguments(name, raw)
+                        fingerprint = _fingerprint(name, args, visible_info_unit_ids=visible_units)
+                        tool_audit["arguments"] = deepcopy(args)
+                        if name == "search_info_units":
+                            tool_audit["excluded_info_unit_ids"] = sorted(visible_units)
+                        if not permitted:
+                            raise AppError(closure_code(), _closure_message(closure_code()))
+                        prior = fingerprints.get(fingerprint)
+                        if (prior and prior["successful"] and name in READ_TOOLS
+                                and (name != "search_evidence_gaps" or prior["state"][3] == signature[3])):
+                            response = {**deepcopy(prior["result"]), "cached": True}
                         else:
-                            finished = actions.finish_investigation(bound_case, seen, working.context(), goal, proposals,
-                                **args, knowledge=knowledge,
-                                read_budget_exhausted=investigation_closed(),
-                                budget_exhausted=non_finish_exhausted())
-                            result, answer = finished
-                            open_questions, completion = result.open_questions, result.completion_status
-                            answer_basis = args["answer_basis"]
-                            response = {"status": "ok", "completion_status": completion}
-                    fingerprints[fingerprint] = {"successful": response["status"] not in {"error", "invalid_request"},
-                        "state": signature, "result": deepcopy(response)}
-                except (AppError, ValidationError) as exc:
-                    response = tools._failure(exc if isinstance(exc, AppError) else AppError("invalid_tool_arguments", "Fields violate their contract"))
-                    response["error"]["validation_details"] = exc.details if isinstance(exc, AppError) else _validation_details(exc)
-                    if fingerprint is not None and response["error"]["code"] != "duplicate_query":
-                        fingerprints[fingerprint] = {"successful": False, "state": signature}
-                except Exception as exc:
-                    tool_audit.update(exception_type=type(exc).__name__, error_code="investigation_tool_failed")
-                    response = tools._failure(AppError("investigation_tool_failed", "Tool failed; no artifact was accepted"), status="error")
-                    if fingerprint is not None:
-                        fingerprints[fingerprint] = {"successful": False, "state": signature}
-                _tool_recovery(response, name, args, bound_case)
-                failed = response["status"] in {"invalid_request", "error"}
-                knowledge.previous_tool_result = previous_tool_result(name, call["id"], raw, response, args)
-                merged_keys = knowledge.merge(name, args, response, executed=tool_audit["executed"])
-                read_progress = name in READ_TOOLS and not failed and bool(
-                    merged_keys & (_context_keys(model_context(initial_input, knowledge)) - _context_keys(state)))
-                progressed = read_progress if name in READ_TOOLS else not failed and not response.get("cached") and not response.get("no_change")
-                if category in {"read", "proposal"}:
-                    no_progress = 0 if progressed else no_progress + 1
-                tool_audit.update(read_progress=bool(read_progress), no_progress=no_progress)
-                tool_audit["result"] = deepcopy(response)
-                tool_audit["information_acquisition"] = knowledge.acquisition()
-                tool_span.update(output=response, metadata={"information_acquisition": knowledge.acquisition(),
-                    "read_progress": bool(read_progress), "no_progress": no_progress,
-                    **({"excluded_info_unit_ids": sorted(visible_units)} if name == "search_info_units" else {})})
-            persist()
+                            if prior and name not in actions.PROPOSAL_TOOLS and prior["state"] == signature:
+                                raise AppError("duplicate_query", "Equivalent call was already attempted in this working state")
+                            tool_audit["executed"] = True
+                            executed += 1
+                            if name in READ_TOOLS:
+                                internal = {"exclude_info_unit_ids": visible_units} if name == "search_info_units" else {}
+                                if name == "search_evidence_gaps":
+                                    internal = {"reasoning": working.reasoning}
+                                response = getattr(tools, name)(bound_case, **args, **internal)
+                                if response["status"] not in {"error", "invalid_request"}:
+                                    _remember(name, response, seen)
+                            elif name in actions.PROPOSAL_TOOLS:
+                                draft = list(proposals)
+                                candidate = copy(working)
+                                action_args = deepcopy(args)
+                                if name == "propose_evidence_gap":
+                                    action_args.update(action_args.pop("hypothesis_targets"))
+                                response = actions.PROPOSAL_TOOLS[name](bound_case, seen, candidate, draft, **action_args)
+                                working.current = candidate.current
+                                proposals = draft
+                            else:
+                                finished = actions.finish_investigation(bound_case, seen, working.context(), goal, proposals,
+                                    **args, knowledge=knowledge,
+                                    read_budget_exhausted=investigation_closed(),
+                                    budget_exhausted=non_finish_exhausted())
+                                result, answer = finished
+                                open_questions, completion = result.open_questions, result.completion_status
+                                answer_basis = args["answer_basis"]
+                                response = {"status": "ok", "completion_status": completion}
+                        fingerprints[fingerprint] = {"successful": response["status"] not in {"error", "invalid_request"},
+                            "state": signature, "result": deepcopy(response)}
+                    except (AppError, ValidationError) as exc:
+                        response = tools._failure(exc if isinstance(exc, AppError) else AppError("invalid_tool_arguments", "Fields violate their contract"))
+                        response["error"]["validation_details"] = exc.details if isinstance(exc, AppError) else _validation_details(exc)
+                        if fingerprint is not None and response["error"]["code"] != "duplicate_query":
+                            fingerprints[fingerprint] = {"successful": False, "state": signature}
+                    except Exception as exc:
+                        tool_audit.update(exception_type=type(exc).__name__, error_code="investigation_tool_failed")
+                        response = tools._failure(AppError("investigation_tool_failed", "Tool failed; no artifact was accepted"), status="error")
+                        if fingerprint is not None:
+                            fingerprints[fingerprint] = {"successful": False, "state": signature}
+                    _tool_recovery(response, name, args, bound_case)
+                    failed = response["status"] in {"invalid_request", "error"}
+                    knowledge.previous_tool_result = previous_tool_result(name, call["id"], raw, response, args)
+                    merged_keys = knowledge.merge(name, args, response, executed=tool_audit["executed"])
+                    read_progress = name in READ_TOOLS and not failed and bool(
+                        merged_keys & (_context_keys(model_context(initial_input, knowledge)) - _context_keys(before_call)))
+                    progressed = read_progress if name in READ_TOOLS else not failed and not response.get("cached") and not response.get("no_change")
+                    if admitted and category in {"read", "proposal"}:
+                        no_progress = 0 if progressed else no_progress + 1
+                    tool_audit.update(read_progress=bool(read_progress), no_progress=no_progress)
+                    tool_audit["result"] = deepcopy(response)
+                    tool_audit["information_acquisition"] = knowledge.acquisition()
+                    tool_span.update(output=response, metadata={"information_acquisition": knowledge.acquisition(),
+                        "read_progress": bool(read_progress), "no_progress": no_progress,
+                        **({"excluded_info_unit_ids": sorted(visible_units)} if name == "search_info_units" else {})})
+                if is_batch:
+                    batch_results.append(knowledge.previous_tool_result)
+                persist()
+            if is_batch:
+                knowledge.previous_tool_result = {"results": batch_results, "recovery": None}
+                persist()
             if finished:
                 finish_status = "validated"
                 stop_reason = "finish_investigation"
