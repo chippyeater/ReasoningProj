@@ -499,6 +499,8 @@ def _tool_recovery(response, name, args=None, case=None):
             step.update(tool=name, instruction="Use a real Hypothesis ID from the current Issue, or a Hypothesis Proposal ID successfully returned in this run in the appropriate dependency field, then resubmit.")
         elif code == "duplicate_query":
             step.update(instruction="Reuse existing results; do not repeat the identical call. Correct failed parameters only after obtaining new relevant material, or finish with the limitation.")
+        elif code == "llm_parallel_tool_calls":
+            step.update(instruction=item["message"])
         elif code in {"tool_budget_exhausted", "no_progress_limit", "finish_required"}:
             step.update(tool="finish_investigation", instruction="Stop further investigation. Call finish_investigation using only obtained material and state the limitation in answer/open_questions. Use budget_exhausted only when the shared eight non-Finish attempts are spent.")
         elif code == "investigation_tool_failed":
@@ -510,7 +512,9 @@ def _tool_recovery(response, name, args=None, case=None):
         item["fix"] = step["instruction"]
         item["next_action"] = step
     codes = {item["code"] for item in details["errors"]}
-    if "initial_information_required" in codes:
+    if error["code"] == "llm_parallel_tool_calls":
+        hint = error["message"]
+    elif "initial_information_required" in codes:
         hint = "Read relevant case material with the read tools; Reasoning references alone do not provide material content."
     elif codes & {"invalid_hypothesis_proposal_target", "invalid_hypothesis_target"}:
         hint = "仅使用本轮成功返回的 Hypothesis proposal_id，或上下文中的正式 Hypothesis ID；不能使用其他运行或其他建议类型。"
@@ -675,6 +679,7 @@ async def run_investigation(case: CaseData, goal: str,
     attempts = executed = no_progress = 0
     stop_reason, answer_basis = None, None
     finish_required = False
+    parallel_recovery_used = False
     completion = "evidence_insufficient"
     workspace_commit = {"status": "pending", "changes": []}
     finish_status, run_status = "pending", "running"
@@ -790,7 +795,26 @@ async def run_investigation(case: CaseData, goal: str,
             with trace.observation("Investigation Agent · model call", as_type="generation", input=payload,
                     model=config.model, version=prompt.version,
                     model_parameters={"max_completion_tokens": config.max_completion_tokens}, metadata=call_metadata) as generation:
-                reply = await llm_client.call_tools(config, request_messages, available, tool_choice=choice)
+                try:
+                    reply = await llm_client.call_tools(config, request_messages, available, tool_choice=choice)
+                except llm_client.LLMFailure as exc:
+                    if exc.code != "llm_parallel_tool_calls":
+                        raise
+                    call_audit.update(raw_response=exc.response, error=trace.error_payload(exc))
+                    generation.record_reply(llm_client.LLMReply("", exc.response))
+                    generation.update(level="ERROR", status_message=str(exc))
+                    if parallel_recovery_used or len(audit["model_calls"]) >= MAX_MODEL_CALLS:
+                        raise
+                    parallel_recovery_used = True
+                    await check_cancellation()
+                    rejected = tools._failure(AppError(exc.code, "当前运行环境暂不支持并行工具调用。"
+                        "上一批请求中的工具均未执行。下一轮只允许调用一个工具。"))
+                    _tool_recovery(rejected, None)
+                    prior = previous_tool_result(None, None, "", rejected, {})
+                    knowledge.previous_tool_result = prior
+                    call_audit["recovery"] = deepcopy(prior["recovery"])
+                    persist()
+                    continue
                 generation.record_reply(reply)
             await check_cancellation()
             call_audit.update(raw_response=reply.response, message=deepcopy(reply.message))

@@ -127,6 +127,33 @@ class TestInvestigationAgent(unittest.TestCase):
         self.assertEqual(json.loads(calls[1]["messages"][1]["content"])["previous_tool_result"]["recovery"]["code"], "initial_information_required")
         self.assertEqual(result["completion_status"], "completed")
 
+    def test_parallel_tool_batch_is_rejected_and_recovered_once_inside_model_budget(self):
+        rejected = llm_client.LLMFailure("llm_parallel_tool_calls", "Multiple tools", response={
+            "usage": {"total_tokens": 25},
+        })
+        result, calls = self.run_script("什么时候入住", [rejected,
+            tool("get_evidence", {"info_unit_id": "U026"}, "read"),
+            finish("什么时候入住", status="completed")])
+        recover = json.loads(calls[1]["messages"][1]["content"])["previous_tool_result"]["recovery"]
+        self.assertIn("均未执行", recover["recovery_hint"])
+        self.assertIn("只允许调用一个工具", recover["recovery_hint"])
+        self.assertEqual(result["model_call_count"], 3)
+        self.assertEqual(result["tool_attempt_count"], 2)
+        self.assertEqual(self.audits()[0]["model_calls"][0]["raw_response"], rejected.response)
+
+    def test_second_parallel_tool_batch_fails_without_running_any_tools(self):
+        attempts = []
+
+        def respond(call, index):
+            attempts.append(index)
+            return llm_client.LLMFailure("llm_parallel_tool_calls", "Multiple tools", response={})
+
+        with self.assertRaises(llm_client.LLMFailure) as caught:
+            self.run_script("核对损失", respond)
+        self.assertEqual(caught.exception.code, "llm_parallel_tool_calls")
+        self.assertEqual(attempts, [1, 2])
+        self.assertEqual(self.audits()[0]["tool_calls"], [])
+
     def test_work_memory_retains_earlier_material_without_duplicate_messages(self):
         result, calls = self.run_script("比较双方陈述", [tool("get_relations", {"info_unit_ids": ["U029"], "relation_types": ["contradict"]}),
             tool("get_evidence", {"info_unit_id": "U029"}, "sources-a"),

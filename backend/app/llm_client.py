@@ -242,6 +242,8 @@ async def call_tools(config: LLMConfig, messages: list[dict], tools: list[dict],
         calls = message.get("tool_calls")
         content = message.get("content")
         if finish == "tool_calls":
+            if config.provider == "deepseek" and tool_choice != "none" and isinstance(calls, list) and len(calls) > 1:
+                raise LLMFailure("llm_parallel_tool_calls", "Provider returned multiple tool calls", response=body)
             if tool_choice == "none" or not isinstance(calls, list) or len(calls) != 1:
                 raise ValueError("Expected one permitted function call")
             call = calls[0]

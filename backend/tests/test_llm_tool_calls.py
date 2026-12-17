@@ -149,6 +149,13 @@ class TestToolTransport(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(reply.message["tool_calls"][0]["id"], "call-1")
 
+        parallel = function_message()
+        parallel["tool_calls"].append(parallel["tool_calls"][0])
+        with self.assertRaises(llm_client.LLMFailure) as caught:
+            self.call(lambda request: httpx.Response(200, json=completion(parallel)), config=config)
+        self.assertEqual(caught.exception.code, "llm_parallel_tool_calls")
+        self.assertEqual(caught.exception.response, completion(parallel))
+
 
 if __name__ == "__main__":
     unittest.main()
