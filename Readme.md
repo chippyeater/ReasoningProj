@@ -210,6 +210,12 @@ Azure 使用 `AZURE_OPENAI_ENDPOINT / AZURE_OPENAI_API_KEY / AZURE_OPENAI_MODEL`
 已配置的 Foundry project endpoint 按其资源域名转为 `/openai/v1` 模型推理路径；每个明确步骤调用一次 Chat Completions 并请求严格 JSON Schema，没有自动重试。
 实现依据：[OpenAI 结构化输出](https://developers.openai.com/api/docs/guides/structured-outputs?api-mode=chat)、[Azure v1 端点与认证](https://learn.microsoft.com/en-us/azure/foundry/openai/api-version-lifecycle?tabs=key)。
 
+调查 Agent 可用 `INVESTIGATION_LLM_PROVIDER / INVESTIGATION_LLM_ENDPOINT / INVESTIGATION_LLM_MODEL / INVESTIGATION_LLM_API_KEY`
+独立选用服务。DeepSeek 示例为 `deepseek`、`https://api.deepseek.com/beta`、`deepseek-v4-pro`，使用自己的 API Key，
+关闭 Thinking 并保留严格工具定义和单次工具校验。
+评测 Judge 可通过 `EVAL_JUDGE_LLM_PROVIDER / EVAL_JUDGE_LLM_ENDPOINT / EVAL_JUDGE_LLM_MODEL / EVAL_JUDGE_LLM_API_KEY`
+独立选择支持现有严格结构化输出的 provider（Azure / OpenAI / GitHub）。未填写各自的配置时，沿用上述默认服务。
+
 Relation 已接通为增量生成：`POST /api/relation/run` 接收 `{case_id}` 进行全案检查，或额外传入至少两个
 `selected_info_unit_ids` 仅检查选中节点；响应返回 `status`（`empty / success / partial_success`）、本次 `added_relations` 和 `discarded_count`。关系逐条校验，仅把失败关系及必要作用域摘要发送给单次 Relation Validation Repair；合法关系经完整复验后统一分配正式 ID 并原子追加，等价关系不会重复追加。
 

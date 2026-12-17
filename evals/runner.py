@@ -169,7 +169,9 @@ def run_metadata(cases, stages, production_config, judge_config):
         "evaluation_code_sha256": canonical_hash(
             {p.name: p.read_text(encoding="utf-8") for p in sorted(EVALS.glob("*.py"))}),
         "production_model": production_config.model,
+        "production_provider": production_config.provider,
         "judge_model": judge_config.model,
+        "judge_provider": judge_config.provider,
         "judge_prompts": {stage: judge_fingerprint(stage) for stage in stages},
         "cases": {case.manifest.case_id: {"version": case.manifest.gold_version, "sha256": case.fingerprint}
                   for case in cases},
@@ -228,9 +230,15 @@ def main(argv=None):
         return 0
     run_id = uuid4().hex
     directory = (args.output or EVALS / "results" / run_id).resolve()
-    production_config = llm_client.load_config()
-    config = replace(production_config, model=args.judge_model) if args.judge_model else production_config
-    report = {"run_id": run_id, "metadata": run_metadata(cases, stages, production_config, config), "capabilities": {}}
+    production_config = (llm_client.load_investigation_config() if stages == ("investigation",)
+                         else llm_client.load_config())
+    config = llm_client.load_judge_config()
+    if args.judge_model:
+        config = replace(config, model=args.judge_model)
+    metadata = run_metadata(cases, stages, production_config, config)
+    if "investigation" in stages:
+        metadata["investigation_model"] = llm_client.load_investigation_config().public_metadata()
+    report = {"run_id": run_id, "metadata": metadata, "capabilities": {}}
     directory.mkdir(parents=True, exist_ok=False)
     write_report(directory / "run.json", report)
     try:

@@ -745,7 +745,7 @@ async def run_investigation(case: CaseData, goal: str,
 
     try:
         knowledge = KnowledgeState(initial_input, working)
-        config = llm_client.load_config()
+        config = llm_client.load_investigation_config()
         prompt = load_prompt(PROMPT_PATH, PROMPT_NAME)
         metadata = prompt.metadata(config.model)
         audit["prompt"] = metadata

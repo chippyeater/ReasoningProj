@@ -51,8 +51,11 @@ class LLMConfig:
     max_completion_tokens: int = 20000
 
     def public_metadata(self) -> dict:
-        return {"provider": self.provider, "base_url": self.base_url, "model": self.model,
-                "timeout_seconds": self.timeout_seconds, "max_completion_tokens": self.max_completion_tokens}
+        metadata = {"provider": self.provider, "base_url": self.base_url, "model": self.model,
+                    "timeout_seconds": self.timeout_seconds, "max_completion_tokens": self.max_completion_tokens}
+        if self.provider == "deepseek":
+            metadata["thinking"] = "disabled"
+        return metadata
 
 
 def load_config() -> LLMConfig:
@@ -62,14 +65,6 @@ def load_config() -> LLMConfig:
         key = values.get("AZURE_OPENAI_API_KEY", "").strip()
         base = values.get("AZURE_OPENAI_ENDPOINT", "").strip().rstrip("/")
         model = values.get("AZURE_OPENAI_MODEL", "").strip()
-        parsed = urlsplit(base)
-        host = parsed.hostname or ""
-        if host.endswith((".services.ai.azure.com", ".openai.azure.com")):
-            # Project-scoped management URLs are not model inference base URLs.
-            if not parsed.path or parsed.path.startswith("/api/projects/"):
-                base = urlunsplit((parsed.scheme, parsed.netloc, "/openai/v1", "", ""))
-            elif parsed.path != "/openai/v1":
-                raise AppError("llm_configuration_invalid", "Azure endpoint must use the v1 model inference route", 503)
     elif any(values.get(k, "").strip() for k in ("OPENAI_API_KEY", "OPENAI_BASE_URL", "OPENAI_MODEL")):
         provider = "openai"
         key = values.get("OPENAI_API_KEY", "").strip()
@@ -82,6 +77,19 @@ def load_config() -> LLMConfig:
         model = values.get("GITHUB_MODEL_ID", "").strip()
     else:
         raise AppError("llm_configuration_missing", "No model provider has been configured", 503)
+    return _validated_config(values, provider, base, model, key)
+
+
+def _validated_config(values: dict[str, str], provider: str, base: str, model: str, key: str) -> LLMConfig:
+    if provider == "azure":
+        parsed = urlsplit(base)
+        host = parsed.hostname or ""
+        if host.endswith((".services.ai.azure.com", ".openai.azure.com")):
+            # Project-scoped management URLs are not model inference base URLs.
+            if not parsed.path or parsed.path.startswith("/api/projects/"):
+                base = urlunsplit((parsed.scheme, parsed.netloc, "/openai/v1", "", ""))
+            elif parsed.path != "/openai/v1":
+                raise AppError("llm_configuration_invalid", "Azure endpoint must use the v1 model inference route", 503)
     endpoint = urlsplit(base)
     if not key or not base or not model:
         raise AppError("llm_configuration_missing", "Configured provider requires an API key, endpoint and explicit model", 503)
@@ -95,6 +103,26 @@ def load_config() -> LLMConfig:
     except ValueError as exc:
         raise AppError("llm_configuration_invalid", "Invalid model timeout or completion token limit", 503) from exc
     return LLMConfig(provider, base, model, key, timeout, tokens)
+
+
+def _profile_config(prefix: str, providers: tuple[str, ...]) -> LLMConfig:
+    values = configuration_values()
+    provider, endpoint, model, key = (
+        values.get(prefix + suffix, "").strip() for suffix in ("PROVIDER", "ENDPOINT", "MODEL", "API_KEY")
+    )
+    if not any((provider, endpoint, model, key)):
+        return load_config()
+    if provider not in providers:
+        raise AppError("llm_configuration_invalid", f"{prefix}PROVIDER must be one of {', '.join(providers)}", 503)
+    return _validated_config(values, provider, endpoint.rstrip("/"), model, key)
+
+
+def load_investigation_config() -> LLMConfig:
+    return _profile_config("INVESTIGATION_LLM_", ("azure", "openai", "github", "deepseek"))
+
+
+def load_judge_config() -> LLMConfig:
+    return _profile_config("EVAL_JUDGE_LLM_", ("azure", "openai", "github"))
 
 
 @dataclass
@@ -172,6 +200,11 @@ async def call_structured(config: LLMConfig, system_prompt: str, model_input: di
 
 def tool_request_payload(config: LLMConfig, messages: list[dict], tools: list[dict],
                          schema: dict | None = None, *, tool_choice: str = "auto") -> dict:
+    if config.provider == "deepseek":
+        if schema is not None:
+            raise AppError("llm_configuration_invalid", "DeepSeek Chat does not support a JSON Schema response format", 503)
+        return {"model": config.model, "messages": messages, "tools": tools, "tool_choice": tool_choice,
+                "max_tokens": config.max_completion_tokens, "thinking": {"type": "disabled"}}
     payload = {
         "model": config.model, "messages": messages, "tools": tools,
         "tool_choice": tool_choice, "parallel_tool_calls": False,

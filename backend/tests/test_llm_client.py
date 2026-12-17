@@ -136,6 +136,37 @@ class TestModelTransport(unittest.TestCase):
         clean = llm_client.redact(value, {"AZURE_OPENAI_API_KEY": "test-secret", "LLM_MAX_COMPLETION_TOKENS": "20000"})
         self.assertEqual(clean, {"raw": "key=[REDACTED]; amount=20000", "max_completion_tokens": 20000})
 
+    def test_investigation_and_judge_profiles_are_independent_of_default_azure(self):
+        values = {
+            "AZURE_OPENAI_ENDPOINT": "https://default.openai.azure.com",
+            "AZURE_OPENAI_MODEL": "default-azure",
+            "AZURE_OPENAI_API_KEY": "default-key",
+            "INVESTIGATION_LLM_PROVIDER": "deepseek",
+            "INVESTIGATION_LLM_ENDPOINT": "https://api.deepseek.com/beta",
+            "INVESTIGATION_LLM_MODEL": "deepseek-v4-pro",
+            "INVESTIGATION_LLM_API_KEY": "agent-key",
+            "EVAL_JUDGE_LLM_PROVIDER": "azure",
+            "EVAL_JUDGE_LLM_ENDPOINT": "https://judge.openai.azure.com",
+            "EVAL_JUDGE_LLM_MODEL": "judge-deployment",
+            "EVAL_JUDGE_LLM_API_KEY": "judge-key",
+        }
+        with patch.object(llm_client, "configuration_values", return_value=values):
+            agent = llm_client.load_investigation_config()
+            judge = llm_client.load_judge_config()
+            default = llm_client.load_config()
+        self.assertEqual((agent.provider, agent.model, agent.api_key), ("deepseek", "deepseek-v4-pro", "agent-key"))
+        self.assertEqual((judge.base_url, judge.model, judge.api_key),
+                         ("https://judge.openai.azure.com/openai/v1", "judge-deployment", "judge-key"))
+        self.assertEqual(default.model, "default-azure")
+        self.assertNotIn("agent-key", json.dumps(agent.public_metadata()))
+
+    def test_incomplete_profile_does_not_fall_through_to_default_credentials(self):
+        values = {"INVESTIGATION_LLM_PROVIDER": "deepseek", "INVESTIGATION_LLM_MODEL": "deepseek-v4-pro"}
+        with patch.object(llm_client, "configuration_values", return_value=values):
+            with self.assertRaises(AppError) as caught:
+                llm_client.load_investigation_config()
+        self.assertEqual(caught.exception.code, "llm_configuration_missing")
+
 
 if __name__ == "__main__":
     unittest.main()

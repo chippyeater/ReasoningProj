@@ -21,12 +21,12 @@ def function_message():
 
 
 class TestToolTransport(unittest.TestCase):
-    def call(self, handler, *, choice="auto", config=CONFIG, messages=None):
+    def call(self, handler, *, choice="auto", config=CONFIG, messages=None, schema=None):
         real_client = httpx.AsyncClient
         with patch.object(llm_client.httpx, "AsyncClient", side_effect=lambda **kwargs:
                           real_client(transport=httpx.MockTransport(handler), **kwargs)):
             return asyncio.run(llm_client.call_tools(config, messages or [{"role": "system", "content": "prompt"}],
-                               agent.tool_definitions(), agent.InvestigationResult.model_json_schema(), tool_choice=choice))
+                               agent.tool_definitions(), schema, tool_choice=choice))
 
     def test_native_request_and_reply_use_strict_single_tool_protocol(self):
         calls = []
@@ -50,7 +50,7 @@ class TestToolTransport(unittest.TestCase):
                 self.assertNotIn("case_id", parameters["properties"])
             return httpx.Response(200, json=completion(function_message()))
 
-        reply = self.call(handler)
+        reply = self.call(handler, schema=agent.InvestigationResult.model_json_schema())
         self.assertEqual(len(calls), 1)
         self.assertEqual(reply.message["role"], "assistant")
         self.assertEqual(reply.message["tool_calls"][0]["id"], "call-1")
@@ -127,6 +127,27 @@ class TestToolTransport(unittest.TestCase):
 
             with self.subTest(provider=provider):
                 self.call(handler, config=config)
+
+    def test_deepseek_native_tool_call_preserves_strict_tools_and_required_choice(self):
+        config = llm_client.LLMConfig("deepseek", "https://api.deepseek.com/beta", "deepseek-v4-pro", "test-secret")
+        calls = []
+
+        def handler(request):
+            calls.append(request)
+            body = json.loads(request.content)
+            self.assertEqual(str(request.url), "https://api.deepseek.com/beta/chat/completions")
+            self.assertEqual(request.headers["Authorization"], "Bearer test-secret")
+            self.assertEqual(body["model"], config.model)
+            self.assertEqual(body["thinking"], {"type": "disabled"})
+            self.assertEqual(body["tool_choice"], "required")
+            self.assertEqual(body["tools"], agent.tool_definitions())
+            self.assertEqual(body["max_tokens"], config.max_completion_tokens)
+            self.assertNotIn("max_completion_tokens", body)
+            return httpx.Response(200, json=completion(function_message()))
+
+        reply = self.call(handler, config=config, choice="required")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(reply.message["tool_calls"][0]["id"], "call-1")
 
 
 if __name__ == "__main__":
