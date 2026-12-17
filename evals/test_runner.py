@@ -97,9 +97,17 @@ class TestScoring(unittest.TestCase):
         finish_status["workspace_commit"]["status"] = "failed"
         failed = score_investigation(checks, [{"action": "query", "outcome": finish_status}], judgment)
         reports = [{"task_type": "qa", "score": passed, "status": "scored"},
-                   {"task_type": "multi_turn", "score": failed, "status": "scored"}]
+                   {"task_type": "multi_turn", "score": failed, "status": "agent_failed"}]
         self.assertEqual(summarize("investigation", reports)["overall"]["success_rate"], 0.5)
         self.assertFalse(failed["passed"])
+        incomplete = summarize("investigation", reports + [
+            {"status": "scorer_error"}, {"status": "execution_error"}, {"status": "needs_review"},
+        ])
+        self.assertFalse(incomplete["complete"])
+        self.assertNotIn("overall", incomplete)
+        self.assertNotIn("by_task_type", incomplete)
+        self.assertEqual([incomplete[k] for k in ("agent_failed", "scorer_errors", "execution_errors",
+                                                  "needs_review")], [1, 1, 1, 1])
 
 
 class TestProductionExecution(unittest.IsolatedAsyncioTestCase):
@@ -118,6 +126,18 @@ class TestProductionExecution(unittest.IsolatedAsyncioTestCase):
         ):
             override.start()
             self.addCleanup(override.stop)
+
+    async def test_scorer_error_preserves_output_and_returned_decisions(self):
+        item = Item("extraction", self.case)
+        observed = {"predictions": [self.case.units[0].model_dump(mode="json")], "runtime_file_ids": {}}
+        judge = AsyncMock(return_value=(ExtractionJudgment(decisions=[]), {"usage": {"total_tokens": 10}}))
+        with patch("evals.runner.execute", new=AsyncMock(return_value=observed)):
+            report = await run_item(item, self.path, CONFIG, judge=judge)
+        self.assertEqual(report["status"], "scorer_error")
+        self.assertEqual(report["execution"], observed)
+        self.assertEqual(report["judge"]["decision"], {"decisions": []})
+        self.assertEqual(report["judge"]["usage"]["total_tokens"], 10)
+        self.assertNotIn("score", report)
 
     async def test_extraction_uses_production_parse_and_normalizes_runtime_source_ids(self):
         def respond(config, prompt, model_input, schema):

@@ -81,18 +81,26 @@ async def run_item(item, directory, config, *, judge=llm_judge):
         "status": "execution_error",
     }
     start = monotonic()
+
+    async def record_judgment(*args):
+        decision, meta = await judge(*args)
+        report["judge"] = (meta or {}) | {"decision": decision.model_dump(mode="json")}
+        return decision, meta
+
     try:
         report["execution"] = await execute(item, runtime)
         report["execution_elapsed_seconds"] = monotonic() - start
-        report["status"] = "judge_error"
+        report["status"] = "scorer_error"
         grade_start = monotonic()
-        report["score"], report["judge"] = await evaluate(item, report["execution"], config, judge)
-        if report["judge"] is not None:
+        report["score"], _ = await evaluate(item, report["execution"], config, record_judgment)
+        if "judge" in report:
             report["judge"]["elapsed_seconds"] = monotonic() - grade_start
         score = report["score"]
         report["status"] = "needs_review" if score["human_review"] else "scored"
         if report["status"] == "scored" and "metrics" in score and score["metrics"] is None:
             report["status"] = "unscored"
+        if report["status"] == "scored" and score.get("passed") is False:
+            report["status"] = "agent_failed"
     except Exception as exc:
         report["error"] = {"type": type(exc).__name__, "code": getattr(exc, "code", None), "message": str(exc)}
     report["elapsed_seconds"] = monotonic() - start
@@ -100,12 +108,26 @@ async def run_item(item, directory, config, *, judge=llm_judge):
     return report
 
 
+def grading_complete(report):
+    return report["status"] in {"scored", "agent_failed"} and "score" in report
+
+
 def summarize(stage, reports):
+    scored = sum(grading_complete(report) for report in reports)
+    errors = sum(report["status"] == "execution_error" for report in reports)
+    scorer_errors = sum(report["status"] == "scorer_error" for report in reports)
     base = {
         "total_items": len(reports),
-        "errors": sum("error" in report for report in reports),
+        "scored_items": scored,
+        "complete": bool(reports) and scored == len(reports),
+        "errors": errors + scorer_errors,
+        "execution_errors": errors,
+        "scorer_errors": scorer_errors,
+        "agent_failed": sum(report["status"] == "agent_failed" for report in reports),
         "needs_review": sum(report["status"] == "needs_review" for report in reports),
     }
+    if not base["complete"]:
+        return base
     if stage == "investigation":
         def rate(group):
             total = len(group)
@@ -117,10 +139,9 @@ def summarize(stage, reports):
             kind: rate([r for r in reports if r["task_type"] == kind]) for kind in types
         }}
 
-    scores = [r["score"] for r in reports if "score" in r]
-    valid_metrics = [s["metrics"] for s in scores if s["metrics"] is not None]
-    counts = [sum(m[k] for m in valid_metrics) for k in ("tp", "fp", "fn")]
-    result = base | {"scored_items": len(valid_metrics), "micro": prf(*counts) if valid_metrics else None}
+    scores = [r["score"] for r in reports]
+    counts = [sum(s["metrics"][k] for s in scores) for k in ("tp", "fp", "fn")]
+    result = base | {"micro": prf(*counts)}
     if stage == "extraction":
         exact = sum(s["event_time"]["exact"] for s in scores)
         total = sum(s["event_time"]["total"] for s in scores)
@@ -237,7 +258,7 @@ def main(argv=None):
         print(json.dumps(report["error"], ensure_ascii=False))
         return 1
     print(directory / "run.json")
-    return int(any(stage["summary"]["errors"] for stage in report["capabilities"].values()))
+    return int(any(not stage["summary"]["complete"] for stage in report["capabilities"].values()))
 
 
 if __name__ == "__main__":

@@ -262,6 +262,7 @@ def score_investigation(checks, steps, judgment):
         step["outcome"]["finish_status"] != "validated"
         or step["outcome"]["workspace_commit"]["status"] not in {"applied", "no_change"}
     ) for step in steps)
-    passed = not runtime_failed and all(row["verdict"] == "pass" for row in rows)
+    failed = runtime_failed or any(row["verdict"] == "fail" for row in rows)
+    passed = False if failed else None if reviews else True
     return {"passed": passed, "runtime_failed": runtime_failed, "checks": rows,
             "rubric": diagnostics, "human_review": reviews}

@@ -88,9 +88,11 @@ def numeric_scores(stage, scores, scope=None):
 
 
 def item_scores(stage, report):
-    grade = report.get("score")
-    if grade is None:
+    from .runner import grading_complete
+
+    if not grading_complete(report):
         return []
+    grade = report["score"]
     if stage == "investigation":
         return numeric_scores(stage, {"task_pass": int(grade["passed"])} | {
             key: entry["score"] for key, entry in grade["rubric"].items()
@@ -132,9 +134,11 @@ def run_remote(client, stage, items, directory, config, run_report, *, dataset_v
         return item_scores(stage, output) if isinstance(output, dict) else []
 
     def aggregate(*, item_results, **_):
-        if any(not isinstance(row.output, dict) for row in item_results):
+        if len(item_results) != len(items) or any(not isinstance(row.output, dict) for row in item_results):
             return []
         summary = summarize(stage, [row.output for row in item_results])
+        if not summary["complete"]:
+            return []
         if stage == "investigation":
             return numeric_scores(stage, {"success_rate": summary["overall"]["success_rate"]} | {
                 f"{kind}.success_rate": item["success_rate"] for kind, item in summary["by_task_type"].items()
